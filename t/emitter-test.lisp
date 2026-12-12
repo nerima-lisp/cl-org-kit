@@ -73,6 +73,26 @@
           (emitter-test-table-el-source node))
         (mapcar #'emitter-test-node-projection (node-children node))))
 
+(describe "description list tag emission"
+  (it "round trips links and code containing colons"
+    (dolist (source (list (format nil "- [[file:a.org::*h][t]] :: 説明~%")
+                          (format nil "- =package::symbol= :: d~%")))
+      (let* ((root (document-root (parse-org source)))
+             (expected (emitter-test-node-projection root))
+             (output (emit-org root)))
+        (expect (emitter-test-node-projection
+                 (document-root (parse-org output)))
+                :to-equal expected))))
+  (it "rejects a tag containing a delimiter"
+    (let* ((document (parse-org (format nil "- tag :: body~%")))
+           (item nil))
+      (map-nodes (lambda (node)
+                   (when (eq (node-type node) :item) (setf item node)))
+                 (document-root document))
+      (expect item :to-be-truthy)
+      (setf (node-property item :tag) (list "a :: b"))
+      (signals org-kit-error (emit-org (document-root document))))))
+
 (defun emitter-test-corpus-files (directory)
   (sort
    (append

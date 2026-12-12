@@ -976,7 +976,7 @@
                       (write-string text-run tag-stream))))))
           (when (or (position #\Newline tag-text)
                     (position #\Return tag-text)
-                    (search "::" tag-text)
+                    (reader-find-description-list-separator tag-text 0)
                     (not (string= tag-text
                                   (string-trim '(#\Space #\Tab) tag-text))))
             (emitter-fail node "item tag cannot be reparsed exactly"))

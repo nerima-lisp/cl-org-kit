@@ -5,6 +5,16 @@
   "Return true when CHARACTER is horizontal whitespace accepted in a list line."
   (find character '(#\Space #\Tab)))
 
+(defun reader-find-description-list-separator (line start)
+  (loop for position = (search "::" line :start2 start)
+          then (search "::" line :start2 (1+ position))
+        while position
+        when (and (> position start)
+                  (reader-horizontal-space-p (char line (1- position)))
+                  (or (= (+ position 2) (length line))
+                      (reader-horizontal-space-p (char line (+ position 2)))))
+          return position))
+
 (defun reader-leading-space-count (line)
   "Return the number of leading spaces and tabs in LINE."
   (loop for index from 0 below (length line)
@@ -81,14 +91,7 @@
                 (when (and (< content-index line-length)
                            (reader-horizontal-space-p (char line content-index)))
                   (incf content-index)))))
-          (let ((separator (loop for position = (search "::" line :start2 content-index)
-                                then (search "::" line :start2 (1+ position))
-                                while position
-                                when (and (> position content-index)
-                                          (reader-horizontal-space-p (char line (1- position)))
-                                          (or (= (+ position 2) line-length)
-                                              (reader-horizontal-space-p (char line (+ position 2)))))
-                                  return position)))
+          (let ((separator (reader-find-description-list-separator line content-index)))
             (when separator
               (let ((tag-start content-index)
                     (tag-end separator))

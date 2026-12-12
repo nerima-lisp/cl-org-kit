@@ -28,9 +28,10 @@
                    (when (eq (node-type node) :subscript) (setf script node)))
                  (document-root document))
       (expect script :to-be-truthy)
-      (setf (document-root document) nil)
+      (setf (node-property (first (node-children script)) :value) "b"
+            (document-root document) nil)
       (org-kit::export-html-render-node-legacy state script nil nil)
-      (expect (search "<sub>" (coerce (org-kit::export-html-state-output state) 'string))
+      (expect (search "<sub>b</sub>" (coerce (org-kit::export-html-state-output state) 'string))
               :to-be-truthy))))
 
 (eval-when (:load-toplevel :execute)
