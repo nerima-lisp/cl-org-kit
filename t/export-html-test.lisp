@@ -630,6 +630,19 @@
                                :heading-id-function (lambda (node) (declare (ignore node)) (format nil "bad~Cid" #\\)))))
       (expect (search "href=" output) :to-be nil)
       (expect (search "label" output) :not :to-be nil)))
+  (it "reports an unresolved fuzzy link with an allowed scheme"
+    (let* ((document (parse-org "[[placeholder][label]]"))
+           (link (export-html-test-node-of-type document :link))
+           (count 0))
+      (setf (node-property link :path) "https:missing")
+      (let ((output (handler-bind ((org-link-resolution-error
+                                    (lambda (condition)
+                                      (declare (ignore condition))
+                                      (incf count)
+                                      (invoke-restart (quote continue-unresolved-link)))))
+                      (export-org document :html :body-only t))))
+        (expect count :to-be 1)
+        (expect (search "href=" output) :to-be nil))))
   (it "continues each unresolved link without an href"
     (let* ((document (parse-org "[[unknown][missing]]"))
            (condition (export-html-test-catch-error (lambda () (export-org document :html :body-only t)))))
