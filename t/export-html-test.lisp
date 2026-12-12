@@ -326,6 +326,18 @@
   (handler-case (progn (funcall function) nil)
     (error (condition) condition)))
 
+(defun export-html-test-unresolved-fuzzy (path)
+  (let* ((document (parse-org (format nil "[[~A][label]]" path)))
+         (count 0))
+    (let ((output (handler-bind ((org-link-resolution-error
+                                  (lambda (condition)
+                                    (declare (ignore condition))
+                                    (incf count)
+                                    (invoke-restart (quote continue-unresolved-link)))))
+                    (export-org document :html :body-only t))))
+      (expect count :to-be 1)
+      (expect (search "href=" output) :to-be nil))))
+
 (defun export-html-test-fixture-source (relative-path)
   (export-html-test-read-file relative-path))
 
@@ -387,6 +399,21 @@
            (output (export-org doc :html :body-only t)))
       (expect (search "href=\"#tab\"" output) :not :to-be nil)
       (expect (search "id=\"tab\"" output) :not :to-be nil)))
+  (it "signals unresolved fuzzy Usage colon" (export-html-test-unresolved-fuzzy "Usage: basics"))
+  (it "signals unresolved fuzzy target colon" (export-html-test-unresolved-fuzzy "tgt: x"))
+  (it "signals unresolved fuzzy Note colon" (export-html-test-unresolved-fuzzy "Note:foo"))
+  (it "signals unresolved fuzzy javascript" (export-html-test-unresolved-fuzzy "javascript:alert(1)"))
+  (it "never emits unsafe fuzzy hrefs"
+    (dolist (path (list "javascript:alert(1)" "data:text/html,x" "vbscript:alert(1)" "//host" (format nil "a~Cb" #\\)))
+      (let* ((document (parse-org "[[placeholder][label]]"))
+             (link (export-html-test-node-of-type document :link)))
+        (setf (node-property link :path) path)
+        (let ((output (handler-bind ((org-link-resolution-error
+                                      (lambda (condition)
+                                        (declare (ignore condition))
+                                        (invoke-restart (quote continue-unresolved-link)))))
+                        (export-org document :html :body-only t))))
+          (expect (search "href=" output) :to-be nil)))))
   (it "renders named block anchors and described image labels"
     ;; Named blocks need anchors so links can target them.
     (let ((output (export-org (parse-org (format nil "#+NAME: sample~%#+BEGIN_SRC text~%body~%#+END_SRC~%")) :html :body-only t)))
@@ -696,10 +723,13 @@
        (format nil "t/fixtures/export/oracle/html/~A.html" name))))
 
   (it "matches XSS, URL, and allowed image attribute policy fixtures"
-    (dolist (name '("xss-text" "unsafe-urls" "allowed-attributes"))
-      (export-html-test-expect-fixture
-       (format nil "t/fixtures/export/policy/html/~A.org" name)
-       (format nil "t/fixtures/export/policy/html/~A.html" name))))
+    (handler-bind ((org-link-resolution-error
+                     (lambda (condition) (declare (ignore condition))
+                       (invoke-restart (quote continue-unresolved-link)))))
+      (dolist (name (quote ("xss-text" "unsafe-urls" "allowed-attributes")))
+        (export-html-test-expect-fixture
+         (format nil "t/fixtures/export/policy/html/~A.org" name)
+         (format nil "t/fixtures/export/policy/html/~A.html" name)))))
 
   (it "escapes raw HTML by default and allows only HTML-matched constructs"
     (export-html-test-expect-fixture
@@ -985,11 +1015,12 @@
         (expect (handler-bind ((org-link-resolution-error (lambda (condition) (declare (ignore condition)) (invoke-restart (quote continue-unresolved-link))))) (org-kit::export-html-link-destination state fuzzy-link)) :to-be nil))))
 
   (it "validates destinations after LINK abbreviation expansion"
-    (let* ((document
-             (parse-org
-              (format nil "#+LINK: x javascript:%s~%~%[[x:alert(1)]]~%")))
+    (let* ((document (parse-org (format nil "#+LINK: x javascript:%s~%~%[[x:alert(1)]]~%")))
            (link (export-html-test-node-of-type document :link))
-           (output (export-org document :html)))
+           (output (handler-bind ((org-link-resolution-error
+                                    (lambda (condition) (declare (ignore condition))
+                                      (invoke-restart (quote continue-unresolved-link)))))
+                     (export-org document :html))))
       (with-soft-assertions
         (expect (node-property link :path) :to-equal "javascript:alert(1)")
         (expect (search "href=\"javascript:alert(1)\"" output) :to-be nil)
@@ -1037,13 +1068,14 @@
           (expect (org-kit-error-message context-error) :to-be-truthy)))))
 
   (it "rejects unrecognized schemes with valid RFC scheme characters"
-    (let* ((document
-             (parse-org "[[proto2+test.x-y:payload][safe label]]"))
-           (output (export-org document :html)))
+    (let* ((document (parse-org "[[proto2+test.x-y:payload][safe label]]"))
+           (output (handler-bind ((org-link-resolution-error
+                                    (lambda (condition) (declare (ignore condition))
+                                      (invoke-restart (quote continue-unresolved-link)))))
+                     (export-org document :html))))
       (with-soft-assertions
         (expect (search "safe label" output) :not :to-be nil)
-        (expect (search "href=\"proto2+test.x-y:payload\"" output)
-                :to-be nil))))
+        (expect (search "href=\"proto2+test.x-y:payload\"" output) :to-be nil))))
 
   (it "does not serialize coderef links with JavaScript event attributes"
     (let* ((document (parse-org "[[(answer)][safe reference]]"))

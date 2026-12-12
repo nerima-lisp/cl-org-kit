@@ -68,8 +68,8 @@ regular-expression length is 4096 characters and can be set with
 matching for each searched document within one link-resolution index. HTML
 export reuses one index for the whole export, so its regex links share that
 budget. Each direct `resolve-link` call creates a fresh index and budget. HTML
-export leaves a link without an href if the search expression is invalid or this
-limit is exceeded. Other unresolved internal links signal
+export leaves a link without an href if this limit is exceeded. An invalid
+search expression in a resolved file and other unresolved internal links signal
 `org-link-resolution-error` by default. Invoke the `continue-unresolved-link`
 restart to emit their labels without hrefs and continue exporting.
 

@@ -4,6 +4,13 @@
 
 ### Changed
 
+- HTML export signals `org-link-resolution-error` for unresolved internal links
+  and Org file links when the file resolver returns `nil`. The
+  `continue-unresolved-link` restart continues without an href.
+- `export-org` accepts `:body-only`, `:file-resolver`, `:link-href-function`,
+  and `:heading-id-function` for HTML fragments and link and heading ids.
+- HTML export preserves special block class case and treats an unclosed
+  property drawer as text instead of applying its properties.
 - HTML export emits an anchor before a named block so links can target it.
 - A file image link with a description emits the description instead of an image.
 

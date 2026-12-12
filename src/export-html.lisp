@@ -664,7 +664,7 @@
               (member (node-type (export-view-node child))
                       (list :headline :inlinetask)
                       :test
-                      #'eq))
+                      (function eq)))
             heading-children
             :from-end
             t))
@@ -686,7 +686,7 @@
                              (member (node-type (export-view-node child))
                                      (list :headline :inlinetask)
                                      :test
-                                     #'eq))
+                                     (function eq)))
                            candidate-children
                            :from-end
                            t)))))
@@ -796,7 +796,7 @@
                            (member (node-type (export-view-node child))
                                    (list :headline :inlinetask)
                                    :test
-                                   #'eq))
+                                   (function eq)))
                          heading-children
                          :from-end
                          t)))
@@ -811,7 +811,7 @@
                         (nreverse pending-children))))))
       (dolist (view views)
         (let ((type (node-type (export-view-node view))))
-          (if (member type (list :headline :inlinetask) :test #'eq)
+          (if (member type (list :headline :inlinetask) :test (function eq))
               (progn
                 (flush-section)
                 (push view result)
@@ -1015,7 +1015,7 @@
   (and (equalp (node-property node :type) "fuzzy")
        (position #\: path)
        (not (export-explicit-url-scheme-end path))
-       (notany (function export-whitespace-character-p) path)
+       (notany #'export-whitespace-character-p path)
        (export-safe-url-p path path)))
 
 (defun export-html-link-resolution-reference (state node)
@@ -1036,12 +1036,9 @@
                                    when reference return reference))))
         (when resolution
           (or reference
-              (unless (or (some (function export-control-character-p) path)
+              (unless (or (some #'export-control-character-p path)
                           (find #\\ path)
-                          (export-html-fuzzy-relative-path-p node path)
-                          (and (equalp (node-property node :type) "fuzzy")
-                               (export-explicit-url-scheme-end path)
-                               (not (export-safe-url-p path path))))
+                          (export-html-fuzzy-relative-path-p node path))
                 (restart-case
                     (link-resolution-signal-error :unresolved path "Unresolved internal link")
                   (continue-unresolved-link () nil)))))))))
@@ -1140,13 +1137,13 @@
              ((and (stringp type)
                    (member type '("fuzzy" "radio") :test #'string-equal))
               (let ((target (export-html-link-resolution-reference state node)))
-                (or (when (and target (notany (function export-control-character-p) path)
-                               (notany (function export-control-character-p) target)
+                (or (when (and target (notany #'export-control-character-p path)
+                               (notany #'export-control-character-p target)
                                (not (find #\\ target)))
                       (export-html-check-escaped-parts
                        state :attribute
                        (list (list "#" 0 1) (list target 0 (length target))))
-                      (concatenate (quote string) "#" target))
+                      (concatenate 'string "#" target))
                     (and (null target) (stringp path)
                          (export-html-fuzzy-relative-path-p node path) path))))
              ((and (stringp type) (stringp path)) nil)
@@ -2208,9 +2205,9 @@
     (list :token "html5-fancy" :key :html-html5-fancy :parser :boolean)
     (list :token "html-link-use-abs-url" :key :html-link-use-abs-url :parser :boolean)
     (list :token "html-postamble" :key :html-postamble
-          :parser #'export-parse-html-postamble-option)
+          :parser (function export-parse-html-postamble-option))
     (list :token "html-preamble" :key :html-preamble
-          :parser #'export-parse-html-preamble-option)
+          :parser (function export-parse-html-preamble-option))
     (list :token "html-style" :key :html-head-include-default-style
           :parser :boolean)
     (list :token "html-scripts" :key :html-head-include-scripts

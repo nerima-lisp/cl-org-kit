@@ -799,8 +799,12 @@
             (parse-org
              (format nil "* Parent~%** Child~%:PROPERTIES:~%:CHILD-ONLY: yes~%:END:~%"))))
       (expect (query-eval-test-titles
-               (org-kit:query-list document '(:property-missing "CHILD-ONLY")))
-              :to-equal '("Parent"))))
+               (org-kit:query-list document (quote (:property-missing "CHILD-ONLY"))))
+              :to-equal (quote ("Parent")))))
+  (it "ignores properties in an unclosed drawer"
+    (let ((document (parse-org (format nil "* Entry~%:PROPERTIES:~%:CUSTOM_ID: abc~%~%text~%"))))
+      (expect (query-eval-test-titles (org-kit:query-list document (quote (:property-missing "CUSTOM_ID"))))
+              :to-equal (quote ("Entry")))))
 
   (it "skips property drawers when searching entry timestamps"
     (let ((document

@@ -564,20 +564,10 @@ When SILENT-P is true, invalid values return NIL for document-property coercion.
   (values nil nil))
 
 (defun query-drawer-property (headline name)
-  (labels ((search-node (node)
-             (unless (eq (node-type node) :headline)
-               (when (eq (node-type node) :property-drawer)
-                 (dolist (property (node-children node))
-                   (when (and (eq (node-type property) :node-property)
-                              (string= name (node-property property :key "")))
-                     (return-from query-drawer-property
-                       (values (node-property property :value) t)))))
-               (unless (eq (node-type node) :property-drawer)
-                 (dolist (child (node-children node))
-                   (search-node child))))))
-    (dolist (child (node-children headline))
-      (search-node child)))
-  (values nil nil))
+  (let ((entry (first (effective-heading-property-entries headline name))))
+    (if entry
+        (values (node-property entry :value) t)
+        (values nil nil))))
 
 (defun query-local-property (headline name)
   (multiple-value-bind (value present) (query-node-property-by-name headline name)
