@@ -1,6 +1,15 @@
 ;;;; t/reader-collections-test.lisp
 (in-package #:cl-org-kit/test)
 
+(describe "description list separator boundaries"
+  (it "requires whitespace after the start of the item content"
+    (expect (org-kit::reader-find-description-list-separator "- :: b" 2)
+            :to-be nil)
+    (expect (org-kit::reader-find-description-list-separator "- a :: b" 2)
+            :to-be 4)
+    (expect (org-kit::reader-find-description-list-separator ":: b" 0)
+            :to-be nil)))
+
 (defun collection-node-content (document cell)
   (let ((start (node-contents-begin cell))
         (end (node-contents-end cell)))
