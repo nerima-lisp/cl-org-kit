@@ -68,7 +68,18 @@ regular-expression length is 4096 characters and can be set with
 matching for each searched document within one link-resolution index. HTML
 export reuses one index for the whole export, so its regex links share that
 budget. Each direct `resolve-link` call creates a fresh index and budget. HTML
-export leaves a link unresolved if this limit is exceeded.
+export leaves a link without an href if the search expression is invalid or this
+limit is exceeded. Other unresolved internal links signal
+`org-link-resolution-error` by default. Invoke the `continue-unresolved-link`
+restart to emit their labels without hrefs and continue exporting.
+
+HTML `export-org` accepts `:file-resolver` as above. `:link-href-function`
+receives the link and its resolved target (or `nil`) and returns an href or
+`nil` for the default. `:heading-id-function` receives a heading without a
+`CUSTOM_ID` and returns an id or `nil` for the default. It may be called more
+than once for a node; returned ids are used as given, including empty or
+whitespace-containing strings, and duplicates are not checked. `:body-only t`
+emits an HTML fragment without the document wrapper.
 
 ## Link abbreviations
 

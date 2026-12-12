@@ -392,7 +392,7 @@
                             (export-html-generated-reference state))))
         (progn
           (unless (stringp reference)
-            (error (quote type-error) :datum reference :expected-type (quote string)))
+            (error 'type-error :datum reference :expected-type 'string))
           (setf (gethash node (export-html-state-references state)) reference
                 (gethash reference (export-html-state-used-references state)) t))
         (when explicit
@@ -664,7 +664,7 @@
               (member (node-type (export-view-node child))
                       (list :headline :inlinetask)
                       :test
-                      (function eq)))
+                      #'eq))
             heading-children
             :from-end
             t))
@@ -686,7 +686,7 @@
                              (member (node-type (export-view-node child))
                                      (list :headline :inlinetask)
                                      :test
-                                     (function eq)))
+                                     #'eq))
                            candidate-children
                            :from-end
                            t)))))
@@ -796,7 +796,7 @@
                            (member (node-type (export-view-node child))
                                    (list :headline :inlinetask)
                                    :test
-                                   (function eq)))
+                                   #'eq))
                          heading-children
                          :from-end
                          t)))
@@ -811,7 +811,7 @@
                         (nreverse pending-children))))))
       (dolist (view views)
         (let ((type (node-type (export-view-node view))))
-          (if (member type (list :headline :inlinetask) :test (function eq))
+          (if (member type (list :headline :inlinetask) :test #'eq)
               (progn
                 (flush-section)
                 (push view result)
@@ -983,7 +983,7 @@
 (defun export-html-call-href-function (node target)
   (let ((value (funcall *export-link-href-function* node target)))
     (unless (or (null value) (stringp value))
-      (error (quote type-error) :datum value :expected-type (quote (or null string))))
+      (error 'type-error :datum value :expected-type '(or null string)))
     value))
 
 (defun export-html-preparation-documents (preparation)
@@ -1012,13 +1012,12 @@
                    documents))))))
 
 (defun export-html-link-resolution-reference (state node)
-  (let ((path (node-property node :path)) (type (node-property node :type)))
-    (when (and (stringp path)
-               (or (not (member type (quote ("fuzzy" "radio" "custom-id")) :test (function equalp)))
-                   (export-safe-url-p path path)))
+  (let ((path (node-property node :path)))
+    (when (stringp path)
       (let* ((resolution (handler-case
-                             (resolve-link-with-index node (export-html-link-resolution-index state node)
-                                                      :file-resolver *export-file-resolver*)
+                             (resolve-link-with-index
+                              node (export-html-link-resolution-index state node)
+                              :file-resolver *export-file-resolver*)
                            (org-link-resolution-error () nil)
                            (org-id-error () nil)
                            (org-resource-limit-error () nil)))
@@ -1085,7 +1084,7 @@
                                      (resolve-link-with-index
                                       node (export-html-link-resolution-index state node)
                                       :file-resolver *export-file-resolver*))))
-                      (concatenate (quote string) "#" reference)))))
+                      (concatenate 'string "#" reference)))))
              ((and (stringp type) (string-equal type "file") (stringp path))
               (multiple-value-bind (file-path search-option search-p)
                   (link-resolution-file-components path)
@@ -1098,16 +1097,18 @@
                                            :file-resolver *export-file-resolver*)
                                        (continue-unresolved-link ()
                                          (return-from export-html-link-destination nil)))))
-                       (target (and resolution (link-resolution-target resolution))))
-                  (when (and search-p resolution (not (eq (link-resolution-status resolution) :resolved)))
+                       (target (and resolution (link-resolution-target resolution)))
+                       (href (and *export-link-href-function*
+                                  (export-html-call-href-function node target))))
+                  (when (and resolution (not href) (not (eq (link-resolution-status resolution) :resolved)))
                     (restart-case
                         (link-resolution-signal-error :unresolved path "Unresolved file link")
                       (continue-unresolved-link () (return-from export-html-link-destination nil))))
-                  (or (and *export-link-href-function* (export-html-call-href-function node target))
+                  (or href
                       (and org-p target
                            (progn
                              (export-html-check-escaped-parts state :attribute (list (list file-path 0 (- (length file-path) 4)) (list ".html" 0 5)))
-                             (let ((html-path (concatenate (quote string) (subseq file-path 0 (- (length file-path) 4)) ".html")))
+                             (let ((html-path (concatenate 'string (subseq file-path 0 (- (length file-path) 4)) ".html")))
                                (if (and search-p (plusp (length search-option)))
                                    (let* ((document (node-document target))
                                           (preparation (export-prepare document :html))
@@ -1118,12 +1119,11 @@
                                        (if reference
                                            (progn
                                              (export-html-check-escaped-parts state :attribute (list (list html-path 0 (length html-path)) (list "#" 0 1) (list reference 0 (length reference))))
-                                             (concatenate (quote string) html-path "#" reference))
+                                             (concatenate 'string html-path "#" reference))
                                            (restart-case (link-resolution-signal-error :unresolved path "Unresolved file link")
                                              (continue-unresolved-link () nil)))))
                                    html-path))))
                       (and (export-html-image-link-p node) file-path)))))
-             ((and (stringp type) (string-equal type "fuzzy") (stringp path) (position #\: path) (null (export-explicit-url-scheme-end path)) (export-safe-url-p path path)) path)
              ((and (stringp type)
                    (member type '("fuzzy" "radio") :test #'string-equal))
               (let ((target
@@ -1148,7 +1148,7 @@
     (and (stringp type)
          (stringp path)
          (null (node-children node))
-         (member type (quote ("file" "fuzzy")) :test (function string-equal))
+         (member type '("file" "fuzzy") :test #'string-equal)
          (export-html-image-path-p path))))
 
 (defun export-html-link-label (state node child-views view)
@@ -1778,10 +1778,10 @@
   (let ((type (node-type node)))
     (progn
       (when (and (node-property node :ATTR_HTML)
-                 (not (member type (quote (:link :paragraph :table)) :test (function eq))))
+                 (not (member type '(:link :paragraph :table) :test #'eq)))
         (export-html-attribute-error node "ATTR_HTML is supported only on HTML links and images"))
       (when (and (node-property node :NAME)
-                 (member type (quote (:paragraph :table :src-block :center-block :quote-block :verse-block :fixed-width :dynamic-block :export-block :latex-environment)) :test (function eq)))
+                 (member type '(:paragraph :table :src-block :center-block :quote-block :verse-block :fixed-width :dynamic-block :export-block :latex-environment) :test #'eq))
         (export-html-write state "<a id=\"")
         (export-html-escape-to-output state :attribute (export-html-reference state node))
         (export-html-write state "\"></a>")))
@@ -2194,9 +2194,9 @@
     (list :token "html5-fancy" :key :html-html5-fancy :parser :boolean)
     (list :token "html-link-use-abs-url" :key :html-link-use-abs-url :parser :boolean)
     (list :token "html-postamble" :key :html-postamble
-          :parser (function export-parse-html-postamble-option))
+          :parser #'export-parse-html-postamble-option)
     (list :token "html-preamble" :key :html-preamble
-          :parser (function export-parse-html-preamble-option))
+          :parser #'export-parse-html-preamble-option)
     (list :token "html-style" :key :html-head-include-default-style
           :parser :boolean)
     (list :token "html-scripts" :key :html-head-include-scripts

@@ -330,12 +330,13 @@ The nearest occurrence of a tag determines its position in the result."
                            (if (eq (node-type child) :property-drawer)
                                (list child)
                                nil))
-                     append (loop for property in (node-children drawer)
-                                  when (and (eq (node-type property) :node-property)
-                                            (stringp (node-property property :key))
-                                            (string-equal
-                                             (node-property property :key) key))
-                                    collect property))))
+                     unless (node-property drawer :unclosed-drawer)
+                       append (loop for property in (node-children drawer)
+                                    when (and (eq (node-type property) :node-property)
+                                              (stringp (node-property property :key))
+                                              (string-equal
+                                               (node-property property :key) key))
+                                      collect property))))
 
 (defun org-todo-unfinished-heading-p (heading)
   (and (eq (node-type heading) :headline)

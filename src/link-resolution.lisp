@@ -440,9 +440,10 @@ REASON identifies the failure and CONTEXT is a bounded, escaped input excerpt.")
 (defun resolve-link (link documents &key file-resolver)
   "Resolve parsed LINK against DOCUMENTS, retaining candidates in source order.
 LINK must be a :LINK node. FILE-RESOLVER receives a file path and the source
-name of LINK's document, and returns a document or Org source string. A whole-
-file link targets that document. Fuzzy searches follow Org's target, name, then
-heading order; a `*Heading` search checks headings only."
+name of the containing document, and returns a document, Org source string, or
+NIL. A NIL result produces :unresolved. A whole-file link targets that document.
+Fuzzy searches follow Org target, name, then heading order; a `*Heading` search
+checks headings only."
   (link-resolution-check-link link)
   (resolve-link-with-index link (make-link-resolution-index documents)
                            :file-resolver file-resolver))

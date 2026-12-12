@@ -387,6 +387,36 @@
            (output (export-org doc :html :body-only t)))
       (expect (search "href=\"#tab\"" output) :not :to-be nil)
       (expect (search "id=\"tab\"" output) :not :to-be nil)))
+  (it "renders named block anchors and described image labels"
+    ;; Named blocks need anchors so links can target them.
+    (let ((output (export-org (parse-org (format nil "#+NAME: sample~%#+BEGIN_SRC text~%body~%#+END_SRC~%")) :html :body-only t)))
+      (expect (search "<a id=\"sample\"></a>" output) :not :to-be nil))
+    ;; A description makes the file link text, rather than an inline image.
+    (let ((output (export-org (parse-org "[[file:a.png][description]]") :html :body-only t)))
+      (expect (search "description" output) :not :to-be nil)
+      (expect (search "<img" output) :to-be nil)))
+  (it "resolves colon targets and reports missing targets"
+    (dolist (link (list "*Usage: basics" "Usage: basics" "tgt: x" "#api:parse"))
+      (let* ((doc (parse-org (format nil "#+OPTIONS: toc:nil~%* Usage: basics~%:PROPERTIES:~%:CUSTOM_ID: api:parse~%:END:~%<<tgt: x>>~%[[~A][label]]~%" link)))
+             (output (export-org doc :html :body-only t)))
+        (expect (search "<a href=\"#" output) :not :to-be nil)))
+    (dolist (source (list "[[Step 1: Install][label]]"
+                          "[[file:missing.org][label]]"
+                          (format nil "#+OPTIONS: toc:nil~%* H~%:PROPERTIES:~%:CUSTOM_ID: abc~%~%para [[#abc][label]]")))
+      (let* ((doc (parse-org source))
+             (count 0)
+             (output (handler-bind ((org-link-resolution-error
+                                      (lambda (condition)
+                                        (declare (ignore condition))
+                                        (incf count)
+                                        (invoke-restart (quote continue-unresolved-link)))))
+                       (export-org doc :html :body-only t :file-resolver
+                                   (lambda (&rest args) (declare (ignore args)) nil)))))
+        (expect count :to-be 1)
+        (expect (search "href=" output) :to-be nil)
+        (when (search "CUSTOM_ID" source)
+          (expect (search "id=\"org0000001\"" output) :not :to-be nil)
+          (expect (search "id=\"abc\"" output) :to-be nil)))))
   (it "suppresses unsafe resolved references"
     (let* ((doc (parse-org (format nil "#+OPTIONS: toc:nil~%* H~%:PROPERTIES:~%:CUSTOM_ID: bad~Cid~%:CUSTOM_ID: safe~%:END:~%[[#safe][go]]~%" #\\))) (output (export-org doc :html :body-only t)))
       (expect (search ">go</a>" output) :to-be nil)
@@ -449,24 +479,24 @@
              :to-be
              t))))
     (it "rejects invalid callback values"
-        (dolist
-            (case
-              (list (list "[[file:guide.org][guide]]" :link-href-function)
-                    (list "* Heading" :heading-id-function)))
-          (let ((doc (parse-org (first case))))
-            (expect
-             (export-html-test-catch-error
-              (lambda ()
-                (apply (function export-org)
-                       doc
-                       :html
-                       (list (second case)
-                             (lambda (&rest args)
-                               (declare (ignore args))
-                               42)))))
-             :not
-             :to-be
-             nil))))
+      (dolist (case (list (list "[[file:guide.org][guide]]" :link-href-function)
+                          (list "* Heading" :heading-id-function)))
+        (let ((doc (parse-org (first case))))
+          (expect (typep (export-html-test-catch-error
+                          (lambda ()
+                            (apply (function export-org) doc :html
+                                   (list (second case)
+                                         (lambda (&rest args)
+                                           (declare (ignore args)) 42)))))
+                         (quote type-error))
+                  :to-be t))))
+    (it "uses a callback for missing files and rejects unsafe hrefs"
+      (dolist (case (list (list "/safe" t) (list "javascript:alert(1)" nil)))
+        (let* ((document (parse-org "[[file:missing.org][label]]"))
+               (output (export-org document :html :body-only t
+                                   :file-resolver (lambda (&rest args) (declare (ignore args)) nil)
+                                   :link-href-function (lambda (&rest args) (declare (ignore args)) (first case)))))
+          (expect (not (null (search "href=" output))) :to-be (second case)))))
     (progn
       (it "continues a file resolver condition"
           (let* ((doc (parse-org "[[file:missing.org::*Heading][missing]]"))
@@ -584,19 +614,23 @@
            (oracle (format nil "<p>~%<a href=\"photo.png\">two</a>~%</p>~%")))
       (progn
         (expect (export-html-test-normalize document actual) :to-equal (export-html-test-normalize document oracle))
-        (let* ((named (parse-org (format nil "#+NAME: tab~%| a |~%~%[[tab][table]]~%"))) (html (export-org named :html :body-only t)))
-          (expect (search "id=\"tab\"" html) :not :to-be nil)
-          (expect (search "href=\"#tab\"" html) :not :to-be nil))
-        (dolist (source (list "[[file:private.txt][private]]" "[[file:missing.org][missing]]" "[[file:photo.png][photo]]"))
+        (dolist (source (list "[[file:private.txt][private]]" "[[file:photo.png][photo]]"))
           (let* ((doc (parse-org source)) (html (export-org doc :html :body-only t :file-resolver (lambda (path parent) (declare (ignore path parent)) nil) :link-href-function (lambda (link target) (declare (ignore link target)) nil))))
             (expect (search "href=" html) :to-be nil))))))
-  (it "keeps malformed scheme links without signaling unresolved"
+  (it "reports unresolved malformed scheme links"
     (dolist (path (list "bad_scheme:payload" ":payload" "1scheme:payload"))
       (let* ((document (parse-org "[[relative/path]]"))
-             (link (export-html-test-node-of-type document :link)))
+             (link (export-html-test-node-of-type document :link))
+             (count 0))
         (setf (node-property link :type) "fuzzy" (node-property link :path) path)
-        (let ((output (export-org document :html :body-only t)))
-          (expect (search (format nil "href=\"~A\"" path) output) :not :to-be nil)))))
+        (let ((output (handler-bind ((org-link-resolution-error
+                                      (lambda (condition)
+                                        (declare (ignore condition))
+                                        (incf count)
+                                        (invoke-restart (quote continue-unresolved-link)))))
+                        (export-org document :html :body-only t))))
+          (expect count :to-be 1)
+          (expect (search "href=" output) :to-be nil)))))
   (it "continues each unresolved link without an href"
     (let* ((document (parse-org "[[unknown][missing]]"))
            (condition (export-html-test-catch-error (lambda () (export-org document :html :body-only t)))))
@@ -904,7 +938,7 @@
             (let ((href (format nil "href=\"~A\"" (third case)))
                   (output (handler-bind ((org-link-resolution-error (lambda (condition) (declare (ignore condition)) (let ((restart (find-restart (quote continue-unresolved-link)))) (when restart (invoke-restart restart)))))) (export-org document :html))))
               (expect (not (null (search href output)))
-                      :to-be (and (fourth case) (or (not (equal (first case) "fuzzy")) (not (null (member (second case) (quote ("bad_scheme:payload" ":payload" "1scheme:payload")) :test (function equal)))))))))))))
+                      :to-be (and (fourth case) (not (equal (first case) "fuzzy"))))))))))
 
   (it "rejects backslashes in external and custom-id URLs"
     (let* ((state (org-kit::%make-export-html-state))

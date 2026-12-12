@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- HTML export emits an anchor before a named block so links can target it.
+- A file image link with a description emits the description instead of an image.
+
 ## [0.3.4]
 
 ### Changed

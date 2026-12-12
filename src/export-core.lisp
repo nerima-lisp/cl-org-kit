@@ -2763,9 +2763,12 @@ string, or NIL. LINK-HREF-FUNCTION receives a file link and its resolved target
 or NIL, and returns an href string or NIL for the default. A resolved Org file
 uses its HTML path by default; other file links have no default href.
 HEADING-ID-FUNCTION receives a headline without CUSTOM_ID and returns an id
-string or NIL for the default. BODY-ONLY emits an HTML fragment.
-Unresolved HTML links signal ORG-LINK-RESOLUTION-ERROR;
-CONTINUE-UNRESOLVED-LINK emits their description as plain text."
+string or NIL for the default. It may be called multiple times for a node.
+Returned ids, including empty or whitespace-containing strings, are used as
+provided; duplicate ids are neither detected nor removed. BODY-ONLY emits an
+HTML fragment. Unresolved HTML links signal ORG-LINK-RESOLUTION-ERROR;
+CONTINUE-UNRESOLVED-LINK resumes without an href. Links in headings may signal
+once for the table of contents and again for the heading."
     (let ((*export-file-resolver* file-resolver)
           (*export-link-href-function* link-href-function)
           (*export-heading-id-function* heading-id-function)
