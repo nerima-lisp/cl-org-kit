@@ -320,13 +320,10 @@
              (link-resolution-test-catch-error
               (lambda ()
                 (resolve-link link document :file-resolver :invalid))))
-           (missing-file
-             (link-resolution-test-catch-error
-              (lambda ()
-                (resolve-link link document :file-resolver
+           (missing-file (resolve-link link document :file-resolver
                               (lambda (path parent-source)
                                 (declare (ignore path parent-source))
-                                nil)))))
+                                nil)))
            (invalid-result
              (link-resolution-test-catch-error
               (lambda ()
@@ -343,10 +340,7 @@
         (when (typep invalid-resolver 'org-link-resolution-error)
           (expect (org-link-resolution-error-reason invalid-resolver)
                   :to-be :invalid-file-resolver))
-        (expect (typep missing-file 'org-link-resolution-error) :to-be t)
-        (when (typep missing-file 'org-link-resolution-error)
-          (expect (org-link-resolution-error-reason missing-file)
-                  :to-be :file-not-found))
+        (expect (link-resolution-status missing-file) :to-be :unresolved)
         (expect (typep invalid-result 'org-link-resolution-error) :to-be t)
         (when (typep invalid-result 'org-link-resolution-error)
           (expect (org-link-resolution-error-reason invalid-result)

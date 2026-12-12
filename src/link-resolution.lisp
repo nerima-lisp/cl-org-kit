@@ -282,9 +282,7 @@ REASON identifies the failure and CONTEXT is a bounded, escaped input excerpt.")
                              (document-source-name parent-document)))
          (resolved (funcall file-resolver path parent-source)))
     (cond
-      ((null resolved)
-       (link-resolution-signal-error :file-not-found path
-                                     "The file resolver returned no document"))
+      ((null resolved) nil)
       ((document-p resolved) resolved)
       ((stringp resolved) (parse-org resolved :source-name path))
       (t
@@ -396,11 +394,13 @@ REASON identifies the failure and CONTEXT is a bounded, escaped input excerpt.")
                      :missing-parent-document path
                      "A current-document file search needs an attached link"))
                 (link-resolution-read-file link file-path file-resolver))))
-      (if (and search-p (plusp (length search-option)))
-          (link-resolution-candidates-result
+      (if document
+          (if (and search-p (plusp (length search-option)))
+              (link-resolution-candidates-result
            (link-resolution-file-search-candidates index document search-option))
-          (make-link-resolution :status :resolved :target document
-                                :candidates (list document))))))
+              (make-link-resolution :status :resolved :target document
+                                :candidates (list document)))
+          (make-link-resolution :status :unresolved)))))
 
 (defun link-resolution-check-link (link)
   (unless (node-p link)
