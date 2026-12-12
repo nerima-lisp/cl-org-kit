@@ -1029,9 +1029,14 @@
                                    when reference return reference))))
         (when resolution
           (or reference
-              (restart-case
-                  (link-resolution-signal-error :unresolved path "Unresolved internal link")
-                (continue-unresolved-link () nil))))))))
+              (unless (or (some (function export-control-character-p) path)
+                          (find #\\ path)
+                          (and (equalp (node-property node :type) "fuzzy")
+                               (export-explicit-url-scheme-end path)
+                               (not (export-safe-url-p path path))))
+                (restart-case
+                    (link-resolution-signal-error :unresolved path "Unresolved internal link")
+                  (continue-unresolved-link () nil)))))))))
 
 (defun export-html-link-destination (state node)
   (let* ((type (node-property node :type))
