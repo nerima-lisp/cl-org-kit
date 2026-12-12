@@ -231,7 +231,7 @@ paragraph text, so a drawer after it is an ordinary drawer."
                   (nth-value 0
                     (reader-blocks-split-word
                      (reader-blocks-trim
-                      (subseq (reader-line-text context start) 8))))))
+                      (subseq (string-left-trim (list #\Space #\Tab) (reader-line-text context start)) 8))))))
           (let* ((children
                   (case contents-kind
                     (:elements
@@ -410,7 +410,7 @@ paragraph text, so a drawer after it is an ordinary drawer."
   "Parse a block construct at START unless inside a property drawer."
   (unless *reader-inside-property-drawer*
     (let ((line (reader-line-text context start)))
-      (multiple-value-bind (kind name arguments) (reader-blocks-opener line)
+      (multiple-value-bind (kind name arguments) (reader-blocks-opener (string-left-trim (list #\Space #\Tab) line))
         (when kind
           (return-from reader-blocks-parse-block-line
             (if (eq kind :dynamic)

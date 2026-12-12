@@ -1,5 +1,27 @@
 (in-package #:cl-org-kit/test)
 
+(describe "Indented source blocks in list items"
+  (it "parses and exports source blocks in ordered and unordered items"
+    (with-soft-assertions
+      (dolist (case (list (list "1. First:" 3) (list "- First:" 2)))
+        (destructuring-bind (item indent) case
+          (let* ((spaces (make-string indent :initial-element #\Space))
+                 (source (format nil "~A~%~%~A#+begin_src sh~%~Aecho hi~%~A#+end_src~%"
+                                 item spaces spaces spaces))
+                 (document (parse-org source))
+                 (blocks nil)
+                 (output (export-org document :html :body-only t)))
+            (map-nodes (lambda (node)
+                         (when (eq (node-type node) :src-block) (push node blocks)))
+                       (document-root document))
+            (expect (length blocks) :to-be 1)
+            (when blocks
+              (expect (node-type (node-parent (first blocks))) :to-be :item)
+              (expect (node-property (first blocks) :language) :to-equal "sh"))
+            (expect (search "<pre class=\"src src-sh\"><code>" output) :to-be-truthy)
+            (expect (search "echo hi" output) :to-be-truthy)
+            (expect (search "#+begin" output) :to-be nil)))))))
+
 (defun reader-blocks-test-elements (document type)
   (let ((elements '()))
     (map-nodes
