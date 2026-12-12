@@ -13,7 +13,15 @@
   (format nil "~{~A~^~%~}" strings))
 
 (describe "block and line element parsing"
-          (it "parses container blocks, special blocks, drawers, and footnotes"
+  (it "renders an unclosed property drawer as Org does"
+    (dolist (case (list
+                   (list (format nil "#+OPTIONS: toc:nil num:nil~%* H~%:PROPERTIES:~%:key: v~%body~%")
+                         (format nil "<div id=\"outline-container-org57db548\" class=\"outline-2\">~%<h2 id=\"org57db548\">H</h2>~%<div class=\"outline-text-2\" id=\"text-org57db548\">~%<p>~%:PROPERTIES:~%:key: v~%body~%</p>~%</div>~%</div>~%"))
+                   (list (format nil "#+OPTIONS: toc:nil num:nil~%* H~%:PROPERTIES:~%:key: v~%~%- item~%")
+                         (format nil "<div id=\"outline-container-org0585433\" class=\"outline-2\">~%<h2 id=\"org0585433\">H</h2>~%<div class=\"outline-text-2\" id=\"text-org0585433\">~%<p>~%:PROPERTIES:~%:key: v~%</p>~%~%<ul class=\"org-ul\">~%<li>item</li>~%</ul>~%</div>~%</div>~%"))))
+      (let* ((document (parse-org (first case))) (actual (export-org document :html :body-only t)))
+        (progn (expect (export-html-test-normalize document actual) :to-equal (export-html-test-normalize document (second case))) (dolist (backend (list :md :ascii)) (let ((output (export-org document backend))) (expect (search ":PROPERTIES:" output) :not :to-be nil) (expect (search ":key: v" output) :not :to-be nil)))))))
+  (it "parses container blocks, special blocks, drawers, and footnotes"
               (let* ((source
                       (reader-blocks-test-lines "* Blocks"
                                                 "#+begin_quote"

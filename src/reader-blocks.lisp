@@ -226,6 +226,12 @@ paragraph text, so a drawer after it is an ordinary drawer."
              (subseq (reader-context-text context) content-start close-start)))
         (multiple-value-bind (type properties contents-kind)
             (reader-blocks-standard-type name arguments body)
+          (when (eq type :special-block)
+            (setf (getf properties :raw-name)
+                  (nth-value 0
+                    (reader-blocks-split-word
+                     (reader-blocks-trim
+                      (subseq (reader-line-text context start) 8))))))
           (let* ((children
                   (case contents-kind
                     (:elements
@@ -282,8 +288,7 @@ paragraph text, so a drawer after it is an ordinary drawer."
                 :property-drawer
                 :drawer))
            (properties
-            (unless property-drawer-p
-              (list :drawer-name name)))
+            (append (unless property-drawer-p (list :drawer-name name)) (when (= close-start limit) (list :unclosed-drawer t))))
            (node
             (make-reader-node context
                               type
