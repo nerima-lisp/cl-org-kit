@@ -1,6 +1,38 @@
 ;;;; t/export-core-test.lisp
 (in-package #:cl-org-kit/test)
 
+(describe "HTML legacy rendering coverage"
+  (it "renders block and object children without a view"
+    (let* ((document (parse-org (format nil "#+begin_quote~%*bold* text~%#+end_quote~%")))
+           (quote-node nil)
+           (state (org-kit::%make-export-html-state
+                   :preparation (org-kit::export-prepare document :html)
+                   :limits (document-limits document))))
+      (map-nodes (lambda (node)
+                   (when (eq (node-type node) :quote-block) (setf quote-node node)))
+                 (document-root document))
+      (expect quote-node :to-be-truthy)
+      (org-kit::export-html-render-node-legacy state quote-node nil nil)
+      (let ((output (coerce (org-kit::export-html-state-output state) 'string))
+            (public-output (export-org document :html :body-only t)))
+        (expect (search "<blockquote>" output) :to-be-truthy)
+        (expect (search "<p>" output) :to-be-truthy)
+        (expect (search "<b>bold</b> text" public-output) :to-be-truthy))))
+  (it "renders a detached parsed script with braced-only options"
+    (let* ((document (parse-org (format nil "#+OPTIONS: ^:{}~%a_b~%")))
+           (preparation (org-kit::export-prepare document :html))
+           (script nil)
+           (state (org-kit::%make-export-html-state
+                   :preparation preparation :limits (document-limits document))))
+      (map-nodes (lambda (node)
+                   (when (eq (node-type node) :subscript) (setf script node)))
+                 (document-root document))
+      (expect script :to-be-truthy)
+      (setf (document-root document) nil)
+      (org-kit::export-html-render-node-legacy state script nil nil)
+      (expect (search "<sub>" (coerce (org-kit::export-html-state-output state) 'string))
+              :to-be-truthy))))
+
 (eval-when (:load-toplevel :execute)
   (load (asdf:system-relative-pathname
          "cl-org-kit" "t/fixtures/export-baseline/fr-106/baseline.lisp")))

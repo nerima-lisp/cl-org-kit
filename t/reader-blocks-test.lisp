@@ -5,6 +5,17 @@
     (let* ((source (format nil "- a~%~%  #+begin_src sh~%    x~%  ~%    y~%  #+end_src~%"))
            (output (export-org (parse-org source) :org)))
       (expect (search (format nil "  #+begin_src sh~%  x~%~%  y~%  #+end_src") output)
+              :to-be-truthy)))
+  (it "unindents an unterminated final line"
+    (let ((nodes nil)
+          (document (parse-org (format nil "  #+begin_src sh~%  echo hi"))))
+      (map-nodes (lambda (node)
+                   (when (eq (node-type node) :src-block) (push node nodes)))
+                 (document-root document))
+      (expect (length nodes) :to-be 1)
+      (expect (node-property (first nodes) :value) :to-equal "echo hi")
+      (expect (search (format nil "<code>echo hi~%</code>")
+                      (export-org document :html :body-only t))
               :to-be-truthy))))
 
 (describe "Indented block source preservation"
