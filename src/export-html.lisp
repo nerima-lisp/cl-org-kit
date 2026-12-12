@@ -590,7 +590,10 @@
 
 (defun export-html-write-views (state views)
   (dolist (view views)
-    (export-html-render-view state view)))
+    (export-html-render-view state view)
+    (let ((node (export-view-node view)))
+      (when (eq (node-type-category (node-type node)) :object)
+        (export-html-write-spaces state (node-post-blank node))))))
 
 (defun export-html-escape-verse-text-range (state text start end)
   (loop with line-start = start
@@ -843,7 +846,9 @@
                   (export-html-group-section-children child-views)
                   child-views))
              (dolist (child (node-children node))
-               (export-html-dispatch-node state child nil nil)))
+               (export-html-dispatch-node state child nil nil)
+               (when (eq (node-type-category (node-type child)) :object)
+                 (export-html-write-spaces state (node-post-blank child)))))
       (when verse-p
         (setf (export-html-state-verse-output-p state) previous)))))
 
@@ -1788,7 +1793,7 @@
 (defun export-html-render-node-legacy (state node child-views view)
   (let ((type (node-type node)))
     (progn
-      (when (and (member type (quote (:subscript :superscript)) :test (function eq))
+      (when (and (member type '(:subscript :superscript) :test #'eq)
                  (let ((option (assoc :^ (export-preparation-options
                                            (export-html-state-preparation state)))))
                    (and option
@@ -1816,7 +1821,7 @@
                                                 (- end (node-post-blank node)))
             (return-from export-html-render-node-legacy nil))))
       (when (and (node-property node :ATTR_HTML)
-                 (not (member type (quote (:link :paragraph :table)) :test (function eq))))
+                 (not (member type '(:link :paragraph :table) :test #'eq)))
         (export-html-attribute-error node "ATTR_HTML is supported only on HTML links and images"))
       (when (and (node-property node :NAME)
                  (member type '(:paragraph :table :src-block :center-block :quote-block :verse-block :fixed-width :dynamic-block :export-block :latex-environment) :test #'eq))

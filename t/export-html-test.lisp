@@ -1,6 +1,22 @@
 ;;;; t/export-html-test.lisp
 (in-package #:cl-org-kit/test)
 
+(defun export-html-test-script-spaces (option script)
+  (dolist (case (list (list "[[https://example.org][x_y z]]" (format nil ">x~A z</a>" script))
+                      (list "*x_y z*" (format nil "<b>x~A z</b>" script))
+                      (list "| x_y z |" (format nil ">x~A z</th>" script))
+                      (list (format nil "#+BEGIN_VERSE~%x_y z~%#+END_VERSE") (format nil "x~A z" script))
+                      (list (format nil "ref [fn:n]~%~%[fn:n] x_y z~%") (format nil "x~A z" script))))
+    (let ((output (export-org (parse-org (format nil "#+OPTIONS: ^:~A toc:nil~%~A~%" option (first case)))
+                              :html :body-only t)))
+      (expect (search (second case) output) :to-be-truthy))))
+
+(describe "HTML spaces after scripts"
+  (it "preserves spaces with braced-only scripts"
+    (with-soft-assertions (export-html-test-script-spaces "{}" "_y")))
+  (it "preserves spaces with all scripts"
+    (with-soft-assertions (export-html-test-script-spaces "t" "<sub>y</sub>"))))
+
 (describe "Disabled scripts containing markup"
   (it "retains formatting inside literal braces"
     (let ((output (export-org (parse-org (format nil "#+OPTIONS: ^:nil~%a_{*bold*}~%"))
