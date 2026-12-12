@@ -1,6 +1,35 @@
 ;;;; t/export-html-test.lisp
 (in-package #:cl-org-kit/test)
 
+(describe "Disabled scripts containing markup"
+  (it "retains formatting inside literal braces"
+    (let ((output (export-org (parse-org (format nil "#+OPTIONS: ^:nil~%a_{*bold*}~%"))
+                              :html :body-only t)))
+      (expect (search "a_{<b>bold</b>}" output) :to-be-truthy))))
+
+(describe "Subscript export options"
+  (it "respects each mode in headings, paragraphs, and link descriptions"
+    (dolist (case (list (list "^:{}" "days_from_civil a_{b} x^{2} a^b"
+                              "days_from_civil a<sub>b</sub> x<sup>2</sup> a^b")
+                        (list "^:nil" "days_from_civil a_{b} x^{2} a^b"
+                              "days_from_civil a_{b} x^{2} a^b")
+                        (list "^:t" "days_from_civil a_{b} x^{2} a^b"
+                              "days<sub>from</sub><sub>civil</sub> a<sub>b</sub> x<sup>2</sup> a<sup>b</sup>")
+                        (list "" "days_from_civil a_{b} x^{2} a^b"
+                              "days<sub>from</sub><sub>civil</sub> a<sub>b</sub> x<sup>2</sup> a<sup>b</sup>")))
+      (destructuring-bind (option input expected) case
+        (let ((output (export-org
+                       (parse-org (format nil "#+OPTIONS: toc:nil ~A~%* ~A~%~%~A~%~%[[https://example.org][days_from_civil]]~%~%=~A= ~~~A~~~%~%" option input input input input))
+                       :html :body-only t)))
+          (expect (search (format nil "~A</h2>" expected) output) :to-be-truthy)
+          (expect (search (format nil "<p>~%~A~%</p>" expected) output) :to-be-truthy)
+          (expect (search (format nil ">~A</a>" (subseq expected 0 (position #\Space expected))) output)
+                  :to-be-truthy)
+          (expect (length (loop with needle = (format nil "<code>~A</code>" input)
+                                with start = 0 for found = (search needle output :start2 start)
+                                while found collect found do (setf start (+ found (length needle)))))
+                  :to-be 2))))))
+
 (defstruct export-html-test-node type value attributes children)
 
 (defun export-html-test-read-file (relative-path)
