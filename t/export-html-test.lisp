@@ -624,6 +624,12 @@
         (setf (node-property link :type) "fuzzy" (node-property link :path) path)
         (let ((output (export-org document :html :body-only t)))
           (expect (search (format nil "href=\"~A\"" path) output) :not :to-be nil)))))
+  (it "does not use a relative fallback for an unsafe resolved id"
+    (let* ((document (parse-org (format nil "#+OPTIONS: toc:nil~%* bad_scheme:payload~%[[bad_scheme:payload][label]]~%")))
+           (output (export-org document :html :body-only t
+                               :heading-id-function (lambda (node) (declare (ignore node)) (format nil "bad~Cid" #\\)))))
+      (expect (search "href=" output) :to-be nil)
+      (expect (search "label" output) :not :to-be nil)))
   (it "continues each unresolved link without an href"
     (let* ((document (parse-org "[[unknown][missing]]"))
            (condition (export-html-test-catch-error (lambda () (export-org document :html :body-only t)))))
