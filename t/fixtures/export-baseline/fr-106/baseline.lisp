@@ -733,24 +733,18 @@
      (and (stringp id) (stringp (getf *export-baseline-current-test* :test-name))
           (plusp *export-baseline-current-ordinal*))
      "FR-106 invocation has incomplete test identity")
-    (handler-case
-        (setf returned
-              (multiple-value-list
-               (handler-bind
-                   ((error (lambda (caught)
-                             (declare (ignore caught))
-                             (export-baseline-capture-runtime-phase))))
-                 (if *export-baseline-call-instrumentation-active-p*
-                     (apply original document backend rewritten)
-                     (export-baseline-with-call-instrumentation
-                      (lambda ()
-                        (apply original document backend rewritten)))))))
-      (error (caught) (setf condition caught)))
+    (handler-bind ((error (lambda (caught) (setf condition caught) (export-baseline-capture-runtime-phase))))
+      (unwind-protect
+           (progn
+             (setf returned (multiple-value-list
+                             (if *export-baseline-call-instrumentation-active-p*
+                                 (apply original document backend rewritten)
+                                 (export-baseline-with-call-instrumentation
+                                  (lambda () (apply original document backend rewritten))))))
+             (setf condition nil))
+        (when condition (export-baseline-record-error id document backend arguments condition))))
     (when (and stream-proxy (eq (first returned) stream-proxy))
       (setf (first returned) *export-baseline-current-stream*))
-    (when condition
-      (export-baseline-record-error
-       id document backend arguments condition))
     (multiple-value-bind (expected bytes)
         (export-baseline-output-data
          returned output-type *export-baseline-current-output-text*
@@ -773,30 +767,19 @@
   (if (null *export-baseline-current-phase-cell*)
       (apply original arguments)
       (let ((previous (car *export-baseline-current-phase-cell*))
-            (runtime-phase :absent))
+            (runtime-phase :absent)
+            (completed nil))
         (setf (car *export-baseline-current-phase-cell*) phase)
-        (handler-case
-            (let ((values
-                    (multiple-value-list
-                     (handler-bind
-                         ((error (lambda (condition)
-                                   (declare (ignore condition))
-                                   (setf runtime-phase
-                                         (export-baseline-current-runtime-phase)))))
-                       (apply original arguments)))))
-              (setf (car *export-baseline-current-phase-cell*) previous)
-              (values-list values))
-          (error (condition)
-            (setf (car *export-baseline-current-phase-cell*)
-                  (cond
-                    ((eq runtime-phase :stream-write) :stream-write)
-                    ((and (eq phase :preparation)
-                          (member runtime-phase
-                                  '(:preamble :body :trailer :template)
-                                  :test #'eq))
-                     runtime-phase)
-                    (t phase)))
-            (error condition))))))
+        (unwind-protect
+             (multiple-value-prog1
+                 (handler-bind ((error (lambda (condition) (declare (ignore condition)) (setf runtime-phase (export-baseline-current-runtime-phase)))))
+                   (apply original arguments))
+               (setf completed t))
+          (setf (car *export-baseline-current-phase-cell*)
+                (if completed previous
+                    (cond ((eq runtime-phase :stream-write) :stream-write)
+                          ((and (eq phase :preparation) (member runtime-phase (quote (:preamble :body :trailer :template)) :test (function eq))) runtime-phase)
+                          (t phase))))))))
 
 (defun export-baseline-install-function-wrapper (symbol wrapper)
   (let ((original (symbol-function symbol))
