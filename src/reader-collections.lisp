@@ -81,7 +81,14 @@
                 (when (and (< content-index line-length)
                            (reader-horizontal-space-p (char line content-index)))
                   (incf content-index)))))
-          (let ((separator (search "::" line :start2 content-index)))
+          (let ((separator (loop for position = (search "::" line :start2 content-index)
+                                then (search "::" line :start2 (1+ position))
+                                while position
+                                when (and (> position content-index)
+                                          (reader-horizontal-space-p (char line (1- position)))
+                                          (or (= (+ position 2) line-length)
+                                              (reader-horizontal-space-p (char line (+ position 2)))))
+                                  return position)))
             (when separator
               (let ((tag-start content-index)
                     (tag-end separator))

@@ -16,6 +16,41 @@
     (with-soft-assertions (export-html-test-script-spaces "{}" "_y")))
   (it "preserves spaces with all scripts"
     (with-soft-assertions (export-html-test-script-spaces "t" "<sub>y</sub>"))))
+(describe "description list separators"
+  (it "keeps colons inside ordinary list items"
+    (handler-bind ((org-link-resolution-error
+                     (lambda (condition)
+                       (declare (ignore condition))
+                       (invoke-restart (quote continue-unresolved-link)))))
+      (dolist (case (list (list "- [[../reference/checks.org::*Heading][Label]]" "<ul") (list "1. [[file:../index.org::*Status][Home]]" "<ol") (list "5. Cross-feature =package::symbol= references" "<ol") (list "- a:: b" "<ul") (list "- a ::b" "<ul") (list "- :: b" "<ul") (list "-  :: b" "<ul")))
+        (let* ((source (format nil "~A~%" (first case)))
+               (html (export-org (parse-org source) :html :body-only t))
+               (roundtrip (export-org (parse-org source) :org :body-only t))
+               (again (export-org (parse-org roundtrip) :html :body-only t)))
+          (expect (search (second case) html) :to-be-truthy)
+          (expect (search "<ul" again) :to-be-truthy)
+          (expect (search (subseq (first case) (1+ (position #\Space (first case)))) roundtrip)
+                  :to-be-truthy)
+          (expect (search "<dl" html) :to-be nil)
+          (expect (search "<dl" again) :to-be nil)))))
+  (it "recognizes whitespace delimited tags including links"
+    (handler-bind ((org-link-resolution-error
+                     (lambda (condition)
+                       (declare (ignore condition))
+                       (invoke-restart (quote continue-unresolved-link)))))
+      (dolist (input (list "- a :: b" "- a ::" (format nil "- a~C::~Cb" #\Tab #\Tab)
+                           "- [[file:a.org::*h][t]] :: 説明"))
+        (let* ((source (format nil "~A~%" input))
+               (html (export-org (parse-org source) :html :body-only t))
+               (roundtrip (export-org (parse-org source) :org :body-only t))
+               (again (export-org (parse-org roundtrip) :html :body-only t)))
+          (expect (search "<dl" html) :to-be-truthy)
+          (expect (search "<dt>" html) :to-be-truthy)
+          (expect (search "<dl" again) :to-be-truthy)
+          (expect (search "<dt>" again) :to-be-truthy)
+          (when (search "[[" input)
+            (expect (search "[[file:a.org::*h][t]] :: 説明" roundtrip)
+                    :to-be-truthy)))))))
 
 (describe "Disabled scripts containing markup"
   (it "retains formatting inside literal braces"
