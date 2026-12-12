@@ -617,20 +617,13 @@
         (dolist (source (list "[[file:private.txt][private]]" "[[file:photo.png][photo]]"))
           (let* ((doc (parse-org source)) (html (export-org doc :html :body-only t :file-resolver (lambda (path parent) (declare (ignore path parent)) nil) :link-href-function (lambda (link target) (declare (ignore link target)) nil))))
             (expect (search "href=" html) :to-be nil))))))
-  (it "reports unresolved malformed scheme links"
+  (it "keeps unresolved malformed scheme links as relative paths"
     (dolist (path (list "bad_scheme:payload" ":payload" "1scheme:payload"))
       (let* ((document (parse-org "[[relative/path]]"))
-             (link (export-html-test-node-of-type document :link))
-             (count 0))
+             (link (export-html-test-node-of-type document :link)))
         (setf (node-property link :type) "fuzzy" (node-property link :path) path)
-        (let ((output (handler-bind ((org-link-resolution-error
-                                      (lambda (condition)
-                                        (declare (ignore condition))
-                                        (incf count)
-                                        (invoke-restart (quote continue-unresolved-link)))))
-                        (export-org document :html :body-only t))))
-          (expect count :to-be 1)
-          (expect (search "href=" output) :to-be nil)))))
+        (let ((output (export-org document :html :body-only t)))
+          (expect (search (format nil "href=\"~A\"" path) output) :not :to-be nil)))))
   (it "continues each unresolved link without an href"
     (let* ((document (parse-org "[[unknown][missing]]"))
            (condition (export-html-test-catch-error (lambda () (export-org document :html :body-only t)))))
@@ -938,7 +931,7 @@
             (let ((href (format nil "href=\"~A\"" (third case)))
                   (output (handler-bind ((org-link-resolution-error (lambda (condition) (declare (ignore condition)) (let ((restart (find-restart (quote continue-unresolved-link)))) (when restart (invoke-restart restart)))))) (export-org document :html))))
               (expect (not (null (search href output)))
-                      :to-be (and (fourth case) (not (equal (first case) "fuzzy"))))))))))
+                      :to-be (and (fourth case) (or (not (equal (first case) "fuzzy")) (not (null (member (second case) (quote ("bad_scheme:payload" ":payload" "1scheme:payload")) :test (function equal)))))))))))))
 
   (it "rejects backslashes in external and custom-id URLs"
     (let* ((state (org-kit::%make-export-html-state))

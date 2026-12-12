@@ -1011,6 +1011,13 @@
                    (append documents (list document))
                    documents))))))
 
+(defun export-html-fuzzy-relative-path-p (node path)
+  (and (equalp (node-property node :type) "fuzzy")
+       (position #\: path)
+       (not (export-explicit-url-scheme-end path))
+       (notany (function export-whitespace-character-p) path)
+       (export-safe-url-p path path)))
+
 (defun export-html-link-resolution-reference (state node)
   (let ((path (node-property node :path)))
     (when (stringp path)
@@ -1031,6 +1038,7 @@
           (or reference
               (unless (or (some (function export-control-character-p) path)
                           (find #\\ path)
+                          (export-html-fuzzy-relative-path-p node path)
                           (and (equalp (node-property node :type) "fuzzy")
                                (export-explicit-url-scheme-end path)
                                (not (export-safe-url-p path path))))
@@ -1131,15 +1139,16 @@
                       (and (export-html-image-link-p node) file-path)))))
              ((and (stringp type)
                    (member type '("fuzzy" "radio") :test #'string-equal))
-              (let ((target
-                      (export-html-link-resolution-reference state node)))
-                (when (and target (notany #'export-control-character-p path)
-                         (notany #'export-control-character-p target)
-                         (not (find #\\ target)))
-                  (export-html-check-escaped-parts
+              (let ((target (export-html-link-resolution-reference state node)))
+                (or (when (and target (notany (function export-control-character-p) path)
+                               (notany (function export-control-character-p) target)
+                               (not (find #\\ target)))
+                      (export-html-check-escaped-parts
                        state :attribute
                        (list (list "#" 0 1) (list target 0 (length target))))
-                      (concatenate 'string "#" target))))
+                      (concatenate (quote string) "#" target))
+                    (and (null target) (stringp path)
+                         (export-html-fuzzy-relative-path-p node path) path))))
              ((and (stringp type) (stringp path)) nil)
              (t path))))
     (when (and (stringp path)
