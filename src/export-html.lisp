@@ -384,8 +384,17 @@
 (defun export-html-reference (state node)
   (or (gethash node (export-html-state-references state))
       (let* ((explicit (export-html-explicit-reference state node))
-             (reference (or explicit (export-html-generated-reference state))))
-        (setf (gethash node (export-html-state-references state)) reference)
+             (reference (or (and *export-heading-id-function*
+                                 (eq (node-type node) :headline)
+                                 (not (nth-value 0 (effective-property (node-document node) node "CUSTOM_ID")))
+                                 (funcall *export-heading-id-function* node))
+                            explicit
+                            (export-html-generated-reference state))))
+        (progn
+          (unless (stringp reference)
+            (error (quote type-error) :datum reference :expected-type (quote string)))
+          (setf (gethash node (export-html-state-references state)) reference
+                (gethash reference (export-html-state-used-references state)) t))
         (when explicit
           (unless (gethash explicit (export-html-state-reference-targets state))
             (setf (gethash explicit
@@ -971,6 +980,11 @@
   state)
 
 (defun export-html-image-path-p (path) (export-image-path-p path))
+(defun export-html-call-href-function (node target)
+  (let ((value (funcall *export-link-href-function* node target)))
+    (unless (or (null value) (stringp value))
+      (error (quote type-error) :datum value :expected-type (quote (or null string))))
+    value))
 
 (defun export-html-preparation-documents (preparation)
   (let ((documents nil)
@@ -998,18 +1012,27 @@
                    documents))))))
 
 (defun export-html-link-resolution-reference (state node)
-  (let ((resolution (handler-case
-                        (resolve-link-with-index
-                         node (export-html-link-resolution-index state node))
-                        (org-link-resolution-error () nil)
-                        (org-id-error () nil)
-                        (org-resource-limit-error () nil))))
-    (loop for candidate in (and resolution
-                                (link-resolution-candidates resolution))
-          for reference = (gethash candidate
-                                   (export-html-state-references state))
-          when reference
-            return reference)))
+  (let ((path (node-property node :path)) (type (node-property node :type)))
+    (when (and (stringp path)
+               (or (not (member type (quote ("fuzzy" "radio" "custom-id")) :test (function equalp)))
+                   (export-safe-url-p path path)))
+      (let* ((resolution (handler-case
+                             (resolve-link-with-index node (export-html-link-resolution-index state node)
+                                                      :file-resolver *export-file-resolver*)
+                           (org-link-resolution-error () nil)
+                           (org-id-error () nil)
+                           (org-resource-limit-error () nil)))
+             (reference (and resolution
+                             (loop for candidate in (link-resolution-candidates resolution)
+                                   for reference = (or (gethash candidate (export-html-state-references state))
+                                                       (and (node-property candidate :NAME)
+                                                            (export-html-reference state candidate)))
+                                   when reference return reference))))
+        (when resolution
+          (or reference
+              (restart-case
+                  (link-resolution-signal-error :unresolved path "Unresolved internal link")
+                (continue-unresolved-link () nil))))))))
 
 (defun export-html-link-destination (state node)
   (let* ((type (node-property node :type))
@@ -1038,9 +1061,9 @@
              ((and (stringp type) (string-equal type "custom-id"))
               (when (stringp path)
                 (let ((target
-                        (or (export-html-link-resolution-reference state node)
-                            path)))
-                  (when (and (notany #'export-control-character-p target)
+                        (export-html-link-resolution-reference state node)))
+                  (when (and (stringp target)
+                             (notany #'export-control-character-p target)
                              (not (find #\\ target)))
                     (export-html-check-escaped-parts
                      state :attribute (list (list "#" 0 1)
@@ -1056,30 +1079,62 @@
                   (export-html-check-escaped-parts
                    state :attribute (list (list "#" 0 1)
                                           (list reference 0 (length reference))))
-                  (concatenate 'string "#" reference))))
-             ((and (stringp type) (string-equal type "file"))
-              (when (and (export-html-image-path-p path)
-                         (stringp path)
-                         (export-safe-url-p path path))
-                (export-html-check-escaped-parts
-                 state :attribute (list (list path 0 (length path))))
-                path))
+                  (or (and *export-link-href-function*
+                           (export-html-call-href-function node
+                                    (link-resolution-target
+                                     (resolve-link-with-index
+                                      node (export-html-link-resolution-index state node)
+                                      :file-resolver *export-file-resolver*))))
+                      (concatenate (quote string) "#" reference)))))
+             ((and (stringp type) (string-equal type "file") (stringp path))
+              (multiple-value-bind (file-path search-option search-p)
+                  (link-resolution-file-components path)
+                (let* ((org-p (and (>= (length file-path) 4)
+                                   (string-equal ".org" file-path :start2 (- (length file-path) 4))))
+                       (resolution (when (or search-p (and org-p *export-file-resolver*))
+                                     (restart-case
+                                         (resolve-link-with-index node
+                                           (export-html-link-resolution-index state node)
+                                           :file-resolver *export-file-resolver*)
+                                       (continue-unresolved-link ()
+                                         (return-from export-html-link-destination nil)))))
+                       (target (and resolution (link-resolution-target resolution))))
+                  (when (and search-p resolution (not (eq (link-resolution-status resolution) :resolved)))
+                    (restart-case
+                        (link-resolution-signal-error :unresolved path "Unresolved file link")
+                      (continue-unresolved-link () (return-from export-html-link-destination nil))))
+                  (or (and *export-link-href-function* (export-html-call-href-function node target))
+                      (and org-p target
+                           (progn
+                             (export-html-check-escaped-parts state :attribute (list (list file-path 0 (- (length file-path) 4)) (list ".html" 0 5)))
+                             (let ((html-path (concatenate (quote string) (subseq file-path 0 (- (length file-path) 4)) ".html")))
+                               (if (and search-p (plusp (length search-option)))
+                                   (let* ((document (node-document target))
+                                          (preparation (export-prepare document :html))
+                                          (target-state (%make-export-html-state :preparation preparation :limits (document-limits document))))
+                                     (export-html-index-attribute-ids target-state)
+                                     (export-html-index-preparation target-state)
+                                     (let ((reference (gethash target (export-html-state-references target-state))))
+                                       (if reference
+                                           (progn
+                                             (export-html-check-escaped-parts state :attribute (list (list html-path 0 (length html-path)) (list "#" 0 1) (list reference 0 (length reference))))
+                                             (concatenate (quote string) html-path "#" reference))
+                                           (restart-case (link-resolution-signal-error :unresolved path "Unresolved file link")
+                                             (continue-unresolved-link () nil)))))
+                                   html-path))))
+                      (and (export-html-image-link-p node) file-path)))))
+             ((and (stringp type) (string-equal type "fuzzy") (stringp path) (position #\: path) (null (export-explicit-url-scheme-end path)) (export-safe-url-p path path)) path)
              ((and (stringp type)
                    (member type '("fuzzy" "radio") :test #'string-equal))
               (let ((target
-                      (or (export-html-link-resolution-reference state node)
-                          (gethash path
-                                   (export-html-state-reference-targets state)))))
-                (if (and target
-                         (notany #'export-control-character-p path)
+                      (export-html-link-resolution-reference state node)))
+                (when (and target (notany #'export-control-character-p path)
                          (notany #'export-control-character-p target)
                          (not (find #\\ target)))
-                    (progn
-                      (export-html-check-escaped-parts
+                  (export-html-check-escaped-parts
                        state :attribute
                        (list (list "#" 0 1) (list target 0 (length target))))
-                      (concatenate 'string "#" target))
-                    path)))
+                      (concatenate 'string "#" target))))
              ((and (stringp type) (stringp path)) nil)
              (t path))))
     (when (and (stringp path)
@@ -1092,7 +1147,8 @@
         (path (node-property node :path)))
     (and (stringp type)
          (stringp path)
-         (member type '("file" "fuzzy") :test #'string-equal)
+         (null (node-children node))
+         (member type (quote ("file" "fuzzy")) :test (function string-equal))
          (export-html-image-path-p path))))
 
 (defun export-html-link-label (state node child-views view)
@@ -1125,16 +1181,18 @@
                           (export-html-link-destination state node)))
          (alt (or (cdr (assoc "alt" attributes :test #'string=))
                   handler-description path "")))
-    (when destination
-      (export-html-write state "<img src=\"")
-      (export-html-escape-to-output state :attribute destination)
+    (if destination
+        (progn
+          (export-html-write state "<img src=\"")
+          (export-html-escape-to-output state :attribute destination)
       (export-html-write state "\" alt=\"")
       (export-html-escape-to-output state :attribute alt)
       (export-html-write state "\"")
       (dolist (attribute attributes)
         (unless (string= (car attribute) "alt")
           (export-html-write-attribute state (car attribute) (cdr attribute))))
-      (export-html-write state " />"))))
+      (export-html-write state " />"))
+        (export-html-link-label state node nil nil))))
 
 (defun export-html-render-link (state node child-views view &optional attributes)
   (let* ((context (export-html-state-render-context state))
@@ -1718,10 +1776,15 @@
 
 (defun export-html-render-node-legacy (state node child-views view)
   (let ((type (node-type node)))
-    (when (and (node-property node :ATTR_HTML)
-               (not (member type '(:link :paragraph :table) :test #'eq)))
-      (export-html-attribute-error
-       node "ATTR_HTML is supported only on HTML links and images"))
+    (progn
+      (when (and (node-property node :ATTR_HTML)
+                 (not (member type (quote (:link :paragraph :table)) :test (function eq))))
+        (export-html-attribute-error node "ATTR_HTML is supported only on HTML links and images"))
+      (when (and (node-property node :NAME)
+                 (member type (quote (:paragraph :table :src-block :center-block :quote-block :verse-block :fixed-width :dynamic-block :export-block :latex-environment)) :test (function eq)))
+        (export-html-write state "<a id=\"")
+        (export-html-escape-to-output state :attribute (export-html-reference state node))
+        (export-html-write state "\"></a>")))
     (case type
       ((:org-data :section :drawer :special-block)
        (case type
@@ -1729,7 +1792,7 @@
           (let ((name (or (node-property node :type) "special-block")))
             (export-html-write state "<div class=\"")
             (export-html-escape-to-output state :attribute
-                                          (string-upcase name))
+                                          (or (node-property node :raw-name) name))
             (export-html-write state "\" id=\"")
             (export-html-escape-to-output
              state :attribute (export-html-reference state node))
@@ -2079,7 +2142,7 @@
           (export-html-state-trim-list-indent-p state) nil
           (export-html-state-standalone-image-node state) nil
           (export-html-state-standalone-image-attributes state) nil)
-    (export-html-write-head-metadata state)
+    (unless *export-body-only* (export-html-write-head-metadata state))
     (coerce (export-html-state-output state) 'string)))
 (defun export-html-render-body (context)
   (let* ((state (export-render-context-state context))
@@ -2089,8 +2152,8 @@
           (export-html-state-limits state) (export-render-context-limits context)
           (export-html-state-render-context state) context)
     (export-html-start-render-component state)
-    (export-html-write-content-container-open state)
-    (when (and title (export-html-option-enabled-p state :title))
+    (unless *export-body-only* (export-html-write-content-container-open state))
+    (when (and (not *export-body-only*) title (export-html-option-enabled-p state :title))
       (export-html-write state "<h1 class=\"title\">")
       (export-html-escape-to-output state :text title)
       (export-html-write state "</h1>
@@ -2106,9 +2169,10 @@
           (export-html-state-limits state) (export-render-context-limits context)
           (export-html-state-render-context state) context)
     (export-html-start-render-component state)
-    (export-html-write state "</div>
-")
-    (export-html-write-postamble state)
+    (unless *export-body-only*
+      (export-html-write state "</div>
+"))
+    (unless *export-body-only* (export-html-write-postamble state))
     (coerce (export-html-state-output state) 'string)))
 
 (defun export-html-node-policies ()

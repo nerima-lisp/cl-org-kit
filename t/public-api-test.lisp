@@ -28,6 +28,7 @@
     "ORG-ID-ERROR" "ORG-ID-ERROR-REASON"
     "ORG-LINK-RESOLUTION-ERROR" "ORG-LINK-RESOLUTION-ERROR-REASON"
     "ORG-LINK-RESOLUTION-ERROR-CONTEXT"
+    "CONTINUE-UNRESOLVED-LINK"
     "ORG-STORE-LINK-ERROR" "ORG-STORE-LINK-ERROR-REASON"
     "ORG-STORE-LINK-ERROR-CONTEXT"
     "ORG-BIBTEX-ERROR" "ORG-BIBTEX-ERROR-REASON"
@@ -377,14 +378,13 @@ docs/src/reference/node-model.md.")
 
 (defun documented-p (symbol)
   "True when SYMBOL or its owning structure documents every role it fills."
-  (let ((roles '()))
-    (when (fboundp symbol)
-      (push (public-function-documentation symbol) roles))
-    (when (boundp symbol)
-      (push (documentation symbol 'variable) roles))
-    (when (find-class symbol nil)
-      (push (documentation symbol 'type) roles))
-    (and roles (every #'identity roles))))
+  (let ((roles ()))
+    (when (fboundp symbol) (push (public-function-documentation symbol) roles))
+    (when (boundp symbol) (push (documentation symbol (quote variable)) roles))
+    (when (find-class symbol nil) (push (documentation symbol (quote type)) roles))
+    (when (eq symbol (quote continue-unresolved-link))
+      (push (search "CONTINUE-UNRESOLVED-LINK" (documentation (quote export-org) (quote function))) roles))
+    (and roles (every (function identity) roles))))
 
 (describe "public API surface"
   (it "exports exactly the pinned symbols"

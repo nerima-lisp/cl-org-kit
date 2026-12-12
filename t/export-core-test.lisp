@@ -2296,7 +2296,7 @@
                                :checkers (list "invalid-custom-id-link")))
              (output
                (let ((*export-baseline-current-test* nil))
-                 (export-org exportable-document :html)))
+                 (handler-bind ((org-link-resolution-error (lambda (condition) (declare (ignore condition)) (let ((restart (find-restart (quote continue-unresolved-link)))) (when restart (invoke-restart restart)))))) (export-org exportable-document :html))))
              (after (org-lint exportable-document
                               :checkers (list "invalid-custom-id-link")))
              (first-table (search "<table" output))

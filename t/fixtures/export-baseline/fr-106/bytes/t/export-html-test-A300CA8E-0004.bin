@@ -196,7 +196,7 @@
 <body>
 <div id="content" class="content">
 <p>
-<a href="/root/path">/root/path</a>
+/root/path
 </p>
 </div>
 <div id="postamble" class="status">

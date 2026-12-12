@@ -24,6 +24,7 @@
    #:org-id-error #:org-id-error-reason
    #:org-link-resolution-error #:org-link-resolution-error-reason
    #:org-link-resolution-error-context
+   #:continue-unresolved-link
    #:org-store-link-error #:org-store-link-error-reason
    #:org-store-link-error-context
    ;; Clock aggregation

@@ -2361,6 +2361,17 @@
                            (let* ((type (node-type node))
                                   (policy (export-resolved-node-policy ancestry type)))
                              (cond
+                              ((node-property node :unclosed-drawer)
+                               (let* ((text (concatenate (quote string) "x" (node-text node)))
+                                      (views (parse-fragment text (document-source-name source-document)
+                                                             selected-scope depth (1+ element-depth)
+                                                             active-includes active-macros))
+                                      (first-text (find-if (lambda (candidate)
+                                                             (and (eq (node-type candidate) :plain-text)
+                                                                  (eql (node-begin candidate) 0)))
+                                                           (mapcar (function export-view-node) (export-collect-views views)))))
+                                 (when first-text (incf (%node-begin first-text)))
+                                 (values views nil)))
                               ((export-option-pruned-p node options)
                                (values nil nil))
                               ((and (member type '(:headline :inlinetask) :test #'eq)
@@ -2737,11 +2748,34 @@
   (export-error backend :unsupported-backend nil
                 "No renderer is available for this export backend"))
 
-(defun export-org (document backend &key
-                  include-resolver allow-raw-html allow-raw-latex
-                  (output-type :string) stream context callback-registry)
-  "Export DOCUMENT with BACKEND and return its requested output representation."
-  (let* ((*export-output-check-counts* (make-hash-table))
+(progn
+  (defvar *export-file-resolver* nil)
+  (defvar *export-link-href-function* nil)
+  (defvar *export-heading-id-function* nil)
+  (defvar *export-body-only* nil)
+  (defun export-org (document backend &key
+                    include-resolver allow-raw-html allow-raw-latex
+                    (output-type :string) stream context callback-registry
+                    file-resolver link-href-function heading-id-function body-only)
+    "Export DOCUMENT with BACKEND and return its requested output representation.
+FILE-RESOLVER receives a path and source name and returns a document, source
+string, or NIL. LINK-HREF-FUNCTION receives a file link and its resolved target
+or NIL, and returns an href string or NIL for the default. A resolved Org file
+uses its HTML path by default; other file links have no default href.
+HEADING-ID-FUNCTION receives a headline without CUSTOM_ID and returns an id
+string or NIL for the default. BODY-ONLY emits an HTML fragment.
+Unresolved HTML links signal ORG-LINK-RESOLUTION-ERROR;
+CONTINUE-UNRESOLVED-LINK emits their description as plain text."
+    (let ((*export-file-resolver* file-resolver)
+          (*export-link-href-function* link-href-function)
+          (*export-heading-id-function* heading-id-function)
+          (*export-body-only* body-only))
+      (dolist (callback (list file-resolver link-href-function heading-id-function))
+        (unless (or (null callback) (functionp callback))
+          (error (quote type-error) :datum callback :expected-type (quote (or null function)))))
+      (unless (member body-only (quote (nil t)))
+        (error (quote type-error) :datum body-only :expected-type (quote boolean)))
+      (let* ((*export-output-check-counts* (make-hash-table))
          (*export-current-export-phase* :input-validation)
          (registry-snapshot
           (progn
@@ -2884,4 +2918,4 @@
                  backend :final-output output initialized-render-context
                  (document-limits document) :final-output)))))
     (export-write-output text (document-limits document) output-type
-                         :stream stream :backend backend)))
+                         :stream stream :backend backend)))))
