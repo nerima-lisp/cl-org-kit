@@ -245,7 +245,7 @@
                      for line-end = (or newline (length value))
                      collect (list position line-end (not (null newline)))
                      do (setf position (if newline (1+ newline) line-end))))
-             (render-code-value (value preserve-indent-p)
+             (render-code-value (value preserve-indent-p block-indent)
                (let* ((lines (code-lines value))
                       (indent
                         (unless preserve-indent-p
@@ -261,10 +261,12 @@
                  (with-output-to-string (output)
                    (dolist (line lines)
                      (destructuring-bind (line-start line-end newline-p) line
-                       (let ((content-start (+ line-start trim)))
-                         (when (and (not preserve-indent-p)
-                                    (< content-start line-end))
-                           (write-string "  " output))
+                       (let ((content-start (min line-end (+ line-start trim))))
+                         (when (< content-start line-end)
+                           (write-string (if (plusp (length block-indent))
+                                             block-indent
+                                             (if preserve-indent-p "" "  "))
+                                         output))
                          (write-string value output
                                        :start content-start
                                        :end line-end)
@@ -286,6 +288,10 @@
                              (position #\Newline source
                                        :start block-start
                                        :end end)))
+                      (marker-start (and opening-end
+                                         (position-if-not
+                                          (lambda (character) (find character (list #\Space #\Tab)))
+                                          source :start block-start :end opening-end)))
                       (body-start (and opening-end (1+ opening-end)))
                       (closing-start
                         (and body-start
@@ -297,8 +303,9 @@
                  (if (and source start end opening-end body-start closing-start)
                      (let* ((header-tail
                               (subseq source
-                                      (+ block-start (length open-marker))
+                                      (+ marker-start (length open-marker))
                                       opening-end))
+                            (block-indent (subseq source block-start marker-start))
                             (value (or (node-property node :value) ""))
                             (preserve-indent-p
                               (eq (node-property node :preserve-indent) t)))
@@ -309,12 +316,11 @@
                            context source start block-start)
                           (export-org-backend-append
                            context
-                           (concatenate 'string open-marker header-tail
-                                        (string #\Newline)))
+                           (concatenate (quote string) block-indent open-marker header-tail (string #\Newline)))
                           (export-org-backend-append
                            context
-                           (render-code-value value preserve-indent-p))
-                          (export-org-backend-append context close-marker))))
+                           (render-code-value value preserve-indent-p block-indent))
+                          (export-org-backend-append context (concatenate (quote string) block-indent close-marker)))))
                      (export-org-backend-capture
                       context #'render-identity-content))))
              (render-result-content ()

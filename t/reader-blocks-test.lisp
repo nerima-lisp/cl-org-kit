@@ -1,5 +1,73 @@
 (in-package #:cl-org-kit/test)
 
+(describe "Indented code with blank lines"
+  (it "exports short blank lines without losing relative indentation"
+    (let* ((source (format nil "- a~%~%  #+begin_src sh~%    x~%  ~%    y~%  #+end_src~%"))
+           (output (export-org (parse-org source) :org)))
+      (expect (search (format nil "  #+begin_src sh~%  x~%~%  y~%  #+end_src") output)
+              :to-be-truthy))))
+
+(describe "Indented block source preservation"
+  (it "retains original Org and respects preserve-indent"
+    (let* ((source (format nil "- a~%~%  #+begin_src sh~%  x~%    y~%  #+end_src~%"))
+           (doc (parse-org source)))
+      (map-nodes (lambda (node)
+                   (when (eq (node-type node) :src-block)
+                     (setf (node-property node :preserve-indent) t)))
+                 (document-root doc))
+      (expect (write-org doc) :to-equal source)
+      (expect (export-org doc :org) :to-equal source)))
+  (it "removes only available leading whitespace"
+    (let ((blocks nil)
+          (doc (parse-org (format nil "   #+begin_src sh~% x~%     y~%   #+end_src~%"))))
+      (map-nodes (lambda (node) (when (eq (node-type node) :src-block) (push node blocks)))
+                 (document-root doc))
+      (expect (length blocks) :to-be 1)
+      (when blocks
+        (expect (node-property (first blocks) :value) :to-equal (format nil "x~%  y~%"))))))
+
+(describe "Indented block contents and Org export"
+  (it "removes the opener indentation while preserving relative code indentation"
+    (with-soft-assertions
+      (dolist (case (list (list "1. First:" 3) (list "- First:" 2)
+                          (list (format nil "- Outer:~%  1. First:") 5)
+                          (list "10. First:" 4) (list "* Heading" 2) (list "" 2)))
+        (destructuring-bind (prefix indent) case
+          (let* ((spaces (make-string indent :initial-element #\Space))
+                 (source (format nil "~A~%~%~A#+begin_src sh~%~Aecho hi~%~A  nested~%~A#+end_src~%"
+                                 prefix spaces spaces spaces spaces))
+                 (doc (parse-org source))
+                 (blocks nil)
+                 (html (export-org doc :html :body-only t))
+                 (gfm (export-org doc :gfm)))
+            (map-nodes (lambda (node) (when (eq (node-type node) :src-block) (push node blocks)))
+                       (document-root doc))
+            (expect (length blocks) :to-be 1)
+            (when blocks (expect (node-property (first blocks) :value)
+                                 :to-equal (format nil "echo hi~%  nested~%")))
+            (expect (search (format nil "<code>echo hi~%  nested~%</code>") html) :to-be-truthy)
+            (expect (write-org doc) :to-equal source)
+            (when (zerop (length prefix))
+              (expect (search (format nil "echo hi~%  nested~%") gfm) :to-be-truthy)))))))
+  (it "preserves indented source and example headers in Org output"
+    (with-soft-assertions
+      (dolist (header (list "src sh" "src sh -n" "example"))
+        (let* ((kind (if (search "example" header) "example" "src"))
+               (source (format nil "- a~%~%  #+begin_~A~%  x~%  #+end_~A~%" header kind))
+               (output (export-org (parse-org source) :org)))
+          (expect (search (format nil "#+begin_~A~%" header) output) :to-be-truthy)
+          (expect (search (format nil "#+end_~A" kind) output) :to-be-truthy)
+          (expect output :to-equal source)))))
+  (it "keeps indented quote and dynamic blocks"
+    (with-soft-assertions
+      (dolist (case (list (list "  #+begin_quote" "  #+end_quote" :quote-block)
+                          (list "  #+begin: clocktable" "  #+end:" :dynamic-block)))
+        (let ((nodes nil)
+              (doc (parse-org (format nil "- a~%~%~A~%  x~%~A~%" (first case) (second case)))))
+          (map-nodes (lambda (node) (when (eq (node-type node) (third case)) (push node nodes)))
+                     (document-root doc))
+          (expect (length nodes) :to-be 1))))))
+
 (describe "Indented source blocks in list items"
   (it "parses and exports source blocks in ordered and unordered items"
     (with-soft-assertions

@@ -1,6 +1,19 @@
 ;;;; src/reader-blocks.lisp
 (in-package #:org-kit)
 
+(defun reader-blocks-unindent (body indent)
+  (with-output-to-string (output)
+    (loop with start = 0
+          while (< start (length body))
+          for newline = (position #\Newline body :start start)
+          for end = (or newline (length body))
+          for content-start = (loop for index from start below (min end (+ start indent))
+                                    while (find (char body index) (list #\Space #\Tab))
+                                    finally (return index))
+          do (write-string body output :start content-start :end end)
+             (when newline (write-char #\Newline output))
+             (setf start (if newline (1+ newline) end)))))
+
 (defvar *reader-inside-property-drawer*
   nil)
 
@@ -225,7 +238,15 @@ paragraph text, so a drawer after it is an ordinary drawer."
       (let ((body
              (subseq (reader-context-text context) content-start close-start)))
         (multiple-value-bind (type properties contents-kind)
-            (reader-blocks-standard-type name arguments body)
+            (reader-blocks-standard-type name arguments
+                                         (if (member name (list "src" "example") :test (function string=))
+                                             (reader-blocks-unindent
+                                              body
+                                              (or (position-if-not
+                                                   (lambda (character) (find character (list #\Space #\Tab)))
+                                                   (reader-line-text context start))
+                                                  0))
+                                             body))
           (when (eq type :special-block)
             (setf (getf properties :raw-name)
                   (nth-value 0
