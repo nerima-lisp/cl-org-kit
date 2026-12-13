@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.3.5]
 
 ### Changed
 
@@ -13,6 +13,10 @@
   property drawer as text instead of applying its properties.
 - HTML export emits an anchor before a named block so links can target it.
 - A file image link with a description emits the description instead of an image.
+- Description-list separators require a whitespace boundary, so `::` inside
+  symbols and links does not turn a plain list into a description list.
+- HTML export preserves spaces after inline objects and parses indented blocks
+  inside list items.
 
 ## [0.3.4]
 
