@@ -36,7 +36,7 @@ jobs:
       # Runs the SBCL test suite (checks.default, which also fails on compile
       # warnings), the treefmt formatting gate (checks.formatting), the
       # coverage gate (checks.coverage), the paredit lint (checks.paredit-lint)
-      # and the mkdocs --strict build (checks.docs).
+      # and the orgsite docs build (checks.docs).
       - name: Check flake
         run: nix flake check --print-build-logs
 

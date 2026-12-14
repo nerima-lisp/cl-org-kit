@@ -48,18 +48,18 @@ jobs:
       - name: Verify the tagged tree
         run: nix flake check --print-build-logs
 
-      # Creates an empty draft without reading CHANGELOG.md. After this job
-      # goes green, the maintainer copies the matching version section into the
-      # draft, reviews it, and publishes. See RELEASE_STANDARD.md.
+      # Creates an empty draft without generating release notes. After this job
+      # goes green, the maintainer writes the notes into the
+      # draft, reviews it, and publishes. See RELEASE_STANDARD.org.
       #
       # `draft: true` is load-bearing. Publishing straight away would make "the
       # maintainer forgot the notes" a user-visible state. A draft appears
       # neither under "Latest release" nor in the default output of
-      # `gh release list`. See RELEASE_STANDARD.md for the separate notes
+      # `gh release list`. See RELEASE_STANDARD.org for the separate notes
       # review and publication steps.
       #
       # `generate_release_notes` is deliberately left off. Generated notes are a
-      # list of commit titles and PR numbers, and RELEASE_STANDARD.md requires
+      # list of commit titles and PR numbers, and RELEASE_STANDARD.org requires
       # the notes to be selected by "does a user of this package have to change
       # their own code" -- a judgement no generator can make.
       #

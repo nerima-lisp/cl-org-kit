@@ -35,7 +35,7 @@ coverage.dat
 # --- Credentials ---
 # Not because anyone plans to put a key here, but because the cost of the one
 # time it happens by accident is a rotation across the whole org. See
-# SUPPLY_CHAIN.md for what to do if one is committed anyway.
+# SUPPLY_CHAIN.org for what to do if one is committed anyway.
 .env
 .env.*
 !.env.example
@@ -52,10 +52,6 @@ coverage.dat
 .\#*
 
 # --- Repository-specific entries below this line ---
-
-# mkdocs writes to docs/mkdocs.yml's site_dir, which resolves to the repository
-# root so that `nix build .#docs` and a local `mkdocs build` agree.
-/site/
 
 # Tool caches that the org template cannot express: it anchors cache
 # directories to the repository root, and these live one level down.

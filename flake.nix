@@ -5,7 +5,13 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     cl-nix-forge = {
-      url = "github:nerima-lisp/cl-nix-forge/v0.6.1";
+      url = "github:nerima-lisp/cl-nix-forge/v0.8.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.orgsite.follows = "orgsite";
+    };
+
+    orgsite = {
+      url = "github:nerima-lisp/orgsite/v0.1.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -75,6 +81,7 @@
       self,
       nixpkgs,
       cl-nix-forge,
+      orgsite,
       cl-parser-kit,
       cl-regex-kit,
       cl-codec-kit,
@@ -167,7 +174,9 @@
       timeoutSeconds = 600;
       killAfterSeconds = 30;
 
+      # orgsite validates links and navigation in the checks.docs gate.
       docs.root = ./docs;
+      docs.orgsite = orgsite;
 
       treefmt.evalModule = treefmt-nix.lib.evalModule;
 

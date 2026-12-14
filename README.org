@@ -1,0 +1,29 @@
+#+TITLE: cl-org-kit
+=cl-org-kit= is a Common Lisp library for reading, writing, querying, and editing Org mode documents. It follows the [[https://orgmode.org/worg/org-syntax.html][Org Syntax]] specification (v2) and targets SBCL.
+
+* Features
+- Parse Org documents into a source-spanned node tree. The lossless writer preserves unchanged source text; the canonical writer emits normalized Org.
+- Query headings with structured selectors, path-and-filter strings, or Org tag/property match syntax.
+- Make format-preserving edits to TODO keywords, headings, properties, planning data, subtrees, checkboxes, clocks, and Org pipe tables. Cycle or transition TODO states through configured workflow sequences.
+- Build TODO lists and date-range agendas from one or more documents.
+- Start and stop clocks, summarize clock time, and create clocktable data.
+- Format, edit, and stably sort Org pipe tables, and recalculate supported table formulas.
+- Export to HTML, GitHub Flavored Markdown (GFM), Markdown, Org, ASCII, LaTeX, iCalendar, Texinfo, and man output.
+- Prepare exports by expanding built-in macros, routing function macros through a registered evaluator, resolving caller-supplied =#+INCLUDE= sources and targets, and applying supported =#+OPTIONS=.
+
+See the [[file:docs/src/guides/todo-agenda.org][TODO and Agenda guide]], [[file:docs/src/guides/export.org][Export guide]], and [[file:docs/src/reference/api-stability.org][API stability scope]] for supported calls, return values, conditions, and limits.
+
+Runtime dependencies are =cl-parser-kit=, =cl-regex-kit=, =cl-codec-kit=, and =cl-date-kit=.
+
+* Install
+Load the =cl-org-kit= ASDF system from a directory on =CL_SOURCE_REGISTRY=. See [[file:docs/src/getting-started.org][Getting Started]].
+
+#+begin_src lisp
+(asdf:load-system "cl-org-kit")
+#+end_src
+
+* Development
+See [[file:docs/src/project/development.org][Development]].
+
+* License
+MIT. See [[file:LICENSE]]. Unicode 17.0.0 width data notices: [[file:THIRD-PARTY-NOTICES]].
