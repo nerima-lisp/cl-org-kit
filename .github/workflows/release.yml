@@ -49,19 +49,21 @@ jobs:
         run: nix flake check --print-build-logs
 
       # Creates an empty draft without generating release notes. After this job
-      # goes green, the maintainer writes the notes into the
-      # draft, reviews it, and publishes. See RELEASE_STANDARD.org.
+      # goes green, the maintainer writes the notes into the draft, reviews it,
+      # and publishes. The GitHub Release body is the canonical changelog in
+      # this org; there is no CHANGELOG.md to read from. See R-REL-002 and
+      # R-REL-006 in the org standards.
       #
       # `draft: true` is load-bearing. Publishing straight away would make "the
       # maintainer forgot the notes" a user-visible state. A draft appears
       # neither under "Latest release" nor in the default output of
-      # `gh release list`. See RELEASE_STANDARD.org for the separate notes
-      # review and publication steps.
+      # `gh release list`. See R-REL-002 and R-REL-006 in the org standards for
+      # the separate notes review and publication steps.
       #
       # `generate_release_notes` is deliberately left off. Generated notes are a
-      # list of commit titles and PR numbers, and RELEASE_STANDARD.org requires
-      # the notes to be selected by "does a user of this package have to change
-      # their own code" -- a judgement no generator can make.
+      # list of commit titles and PR numbers, and the org standards (R-REL-002)
+      # require the notes to be selected by "does a user of this package have to
+      # change their own code" -- a judgement no generator can make.
       #
       # External GitHub Actions are pinned to commit SHAs. Verify the upstream
       # tag before changing a pin; do not copy a SHA without resolving it.

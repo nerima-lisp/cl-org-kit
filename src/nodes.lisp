@@ -7,7 +7,7 @@
 
 (defstruct (node (:constructor %make-node) (:conc-name %node-) (:copier nil)
                  (:predicate %node-p))
-  "An element or object of an Org document. See docs/src/reference/node-model.md."
+  "An element or object of an Org document. See docs/src/reference/node-model.org."
   (type :org-data :type keyword :read-only t)
   (parent nil)
   (children '() :type list)
