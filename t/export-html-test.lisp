@@ -1627,68 +1627,73 @@ paragraph" table-list) :not :to-be nil))))
         (expect (export-core-test-document-snapshot invalid) :to-equal invalid-before)))))
 
   (it-sequential "checks HTML escaping before allocating a large unescaped run"
-    (let ((text (make-string (* 256 1024) :initial-element #\x)))
-      (multiple-value-bind (allocated samples)
-          (measure-allocation-budget
-           (lambda ()
-             (let ((state (org-kit::%make-export-html-state
-                           :limits (make-limits :max-output-length 0))))
-               (lambda ()
-                 (org-kit::export-html-escape-to-output state :text text)))))
-        (with-soft-assertions
-          (dolist (sample samples)
-            (let ((condition (allocation-budget-sample-condition sample)))
-              (with-soft-assertions
-                (expect (typep condition 'org-resource-limit-error) :to-be t)
-                (when (typep condition 'org-resource-limit-error)
-                  (expect (org-resource-limit-error-limit-name condition)
-                          :to-be :max-output-length)
-                  (expect (org-resource-limit-error-actual condition)
-                          :to-be (length text))))))
-          (unless *coverage-run-p*
-            (expect (< allocated (floor (length text) 2))
-                    :to-be t))))))
+    (let* ((small (make-string 1024 :initial-element #\x))
+           (text (make-string (* 256 1024) :initial-element #\x)))
+      (labels ((measure (input)
+                 (measure-allocation-budget
+                  (lambda ()
+                    (let ((state (org-kit::%make-export-html-state
+                                  :limits (make-limits :max-output-length 0))))
+                      (lambda () (org-kit::export-html-escape-to-output state :text input)))))))
+        (multiple-value-bind (small-bytes small-samples) (measure small)
+          (multiple-value-bind (large-bytes large-samples) (measure text)
+            (with-soft-assertions
+              (loop for (input samples) in (list (list small small-samples) (list text large-samples))
+                    do (dolist (sample samples)
+                         (let ((condition (allocation-budget-sample-condition sample)))
+                           (expect (typep condition (quote org-resource-limit-error)) :to-be t)
+                           (when (typep condition (quote org-resource-limit-error))
+                             (expect (org-resource-limit-error-limit-name condition) :to-be :max-output-length)
+                             (expect (org-resource-limit-error-actual condition) :to-be (length input))))))
+              (unless *coverage-run-p*
+                (let ((difference (- large-bytes small-bytes))
+                      (limit (floor (- (length text) (length small)) 2)))
+                  (unless (< difference limit)
+                    (format *error-output* "~&HTML allocation difference ~D (limit ~D), small ~S, large ~S~%"
+                            difference limit
+                            (mapcar (lambda (sample) (list (allocation-budget-sample-bytes sample) (allocation-budget-sample-at-signal sample))) small-samples)
+                            (mapcar (lambda (sample) (list (allocation-budget-sample-bytes sample) (allocation-budget-sample-at-signal sample))) large-samples)))
+                  (expect (< difference limit) :to-be t)))))))))
 
   (it-sequential "checks dynamic block output before allocating a source slice"
-    (let* ((body (make-string (* 256 1024) :initial-element #\x))
-           (prefix (format nil "#+OPTIONS: toc:nil num:nil~%#+BEGIN: populated~%"))
-           (suffix (format nil "~%#+END:~%"))
-           (source (concatenate 'string prefix body suffix))
-           (document (make-document source))
-           (dynamic-block
-             (make-node :dynamic-block
-                        :begin 0 :end (length source)
-                        :contents-begin (length prefix)
-                        :contents-end (+ (length prefix) (length body))))
-           (root (make-node :org-data :children (list dynamic-block)))
-           (attached (setf (document-root document) root)))
-      (multiple-value-bind (allocated samples)
-          (measure-allocation-budget
-           (lambda ()
-             (let ((state
-                     (org-kit::%make-export-html-state
-                      :limits (make-limits :max-output-length 2048))))
-               (lambda ()
-                 (org-kit::export-html-render-code-block state dynamic-block)))))
-        (with-soft-assertions
-          (expect attached :to-be root)
-          (expect (typep dynamic-block 'node) :to-be t)
-          (expect (node-contents-begin dynamic-block) :not :to-be nil)
-          (expect (node-contents-end dynamic-block) :not :to-be nil)
-          (when (and (node-contents-begin dynamic-block)
-                     (node-contents-end dynamic-block))
-            (expect (>= (- (node-contents-end dynamic-block)
-                           (node-contents-begin dynamic-block))
-                        (length body))
-                    :to-be t))
-          (dolist (sample samples)
-            (let ((condition (allocation-budget-sample-condition sample)))
-              (with-soft-assertions
-                (expect (typep condition 'org-resource-limit-error) :to-be t)
-                (when (typep condition 'org-resource-limit-error)
-                  (expect (org-resource-limit-error-limit-name condition)
-                          :to-be :max-output-length)))))
-          (expect (< allocated (floor (length body) 2)) :to-be t)))))
+    (let ((small-size 4096) (large-size (* 256 1024)))
+      (labels ((measure (size)
+                 (let* ((body (make-string size :initial-element #\x))
+                        (prefix (format nil "#+OPTIONS: toc:nil num:nil~%#+BEGIN: populated~%"))
+                        (suffix (format nil "~%#+END:~%"))
+                        (source (concatenate (quote string) prefix body suffix))
+                        (document (make-document source))
+                        (block (make-node :dynamic-block :begin 0 :end (length source)
+                                          :contents-begin (length prefix)
+                                          :contents-end (+ (length prefix) size)))
+                        (root (make-node :org-data :children (list block))))
+                   (expect (setf (document-root document) root) :to-be root)
+                   (expect (typep block (quote node)) :to-be t)
+                   (expect (node-contents-begin block) :not :to-be nil)
+                   (expect (node-contents-end block) :not :to-be nil)
+                   (when (and (node-contents-begin block) (node-contents-end block))
+                     (expect (>= (- (node-contents-end block) (node-contents-begin block)) size) :to-be t))
+                   (measure-allocation-budget
+                    (lambda ()
+                      (let ((state (org-kit::%make-export-html-state
+                                    :limits (make-limits :max-output-length 2048))))
+                        (lambda () (org-kit::export-html-render-code-block state block))))))))
+        (multiple-value-bind (small-bytes small-samples) (measure small-size)
+          (multiple-value-bind (large-bytes large-samples) (measure large-size)
+            (with-soft-assertions
+              (dolist (sample (append small-samples large-samples))
+                (let ((condition (allocation-budget-sample-condition sample)))
+                  (expect (typep condition (quote org-resource-limit-error)) :to-be t)
+                  (when (typep condition (quote org-resource-limit-error))
+                    (expect (org-resource-limit-error-limit-name condition) :to-be :max-output-length))))
+              (let ((difference (- large-bytes small-bytes))
+                    (limit (floor (- large-size small-size) 2)))
+                (unless (< difference limit)
+                  (format *error-output* "~&Dynamic block allocation difference ~D (limit ~D), small ~S, large ~S~%"
+                          difference limit
+                          (mapcar (lambda (sample) (list (allocation-budget-sample-bytes sample) (allocation-budget-sample-at-signal sample))) small-samples)
+                          (mapcar (lambda (sample) (list (allocation-budget-sample-bytes sample) (allocation-budget-sample-at-signal sample))) large-samples)))
+                (expect (< difference limit) :to-be t))))))))
 
   (it-sequential "checks HTML link destinations before concatenating them"
     (let* ((path (make-string (* 256 1024) :initial-element #\x))
